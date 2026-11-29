@@ -26,7 +26,13 @@ export default function DueNotice({ upcoming, overdue, sample }: { upcoming: Due
   const tone = isOverdue ? "overdue" : dueState(main.dueAt);
   const kicker = isOverdue
     ? `Overdue · was due ${relDue(main.dueAt)}`
-    : `${tone === "soon" ? "Deadline soon" : "Upcoming deadline"} · ${relDue(main.dueAt)}`;
+    : `${
+        tone !== "soon"
+          ? "Upcoming deadline"
+          : new Date(main.dueAt).getTime() - Date.now() <= 24 * 3600 * 1000
+            ? "Final reminder"
+            : "Reminder"
+      } · due ${relDue(main.dueAt)}`;
 
   const more = upcoming.slice(1, 3);
   const extra = upcoming.length - 1 - more.length;

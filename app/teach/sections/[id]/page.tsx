@@ -13,6 +13,7 @@ import { ClassTracker, Legend } from "@/app/_components/ProgressTracker";
 import DeadlinesPanel from "@/app/_components/DeadlinesPanel";
 import { loadDeadlines } from "@/app/_lib/due";
 import FeedbackBoard from "@/app/_components/FeedbackBoard";
+import RemindersSwitch from "@/app/_components/RemindersSwitch";
 
 /** The gradebook for one class: who has joined, what they have done, their marks. */
 export default async function Gradebook({ params }: { params: { id: string } }) {
@@ -65,6 +66,15 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
   // optional deadlines, one per activity (DEADLINES-2026-10.sql)
   const { rows: deadlines, missing: deadlinesMissing } = await loadDeadlines(supabase, [sec.id]);
   const due = Object.fromEntries(deadlines.map((d) => [d.lesson_id, d.due_at]));
+
+  // automatic email reminders for this class (REMINDERS-2026-11.sql)
+  const [remSetting, remSent] = await Promise.all([
+    supabase.from("reminder_settings").select("enabled").eq("section_id", sec.id).maybeSingle(),
+    supabase.from("reminders_sent").select("student_id", { count: "exact", head: true }).eq("section_id", sec.id),
+  ]);
+  const remindersMissing = !!remSetting.error;
+  const remindersOn = !!(remSetting.data as any)?.enabled;
+  const emailReady = !!(process.env.RESEND_API_KEY && process.env.REMINDER_FROM && process.env.CRON_SECRET);
 
   const rows = students.map((st) => {
     const mine = allSubs.filter((s) => s.student_id === st.id);
@@ -234,6 +244,14 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
           activities and can add them to their own calendar. Anything recorded after a deadline is still accepted and is
           marked <b>Late</b>; you decide the mark.
         </p>
+        <RemindersSwitch
+          sectionId={sec.id}
+          enabled={remindersOn}
+          canEdit={own || isAdmin}
+          missing={remindersMissing}
+          emailReady={emailReady}
+          sent={remSent.count ?? 0}
+        />
         <DeadlinesPanel
           sectionId={sec.id}
           tasks={taskList.map((t) => ({ id: t.id, title: t.title, unit: t.unit }))}

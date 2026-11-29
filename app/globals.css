@@ -1132,3 +1132,14 @@ a.fb-row:hover { background: var(--tint); }
 .fb-status.pending, .fb-cnt.pending, .fb-rev.wait { background: color-mix(in srgb, #d08a12 18%, var(--card)); color: color-mix(in srgb, #6b4a00 80%, var(--text)); }
 .fb-status.missing, .fb-cnt.missing, .fb-late { background: color-mix(in srgb, #c2392b 14%, var(--card)); color: color-mix(in srgb, #9a2b1f 80%, var(--text)); }
 .fb-status.unshared, .fb-status.none { background: var(--tint); color: var(--muted); }
+
+/* Automatic deadline reminders (gradebook switch) */
+.rem-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--tint); }
+.rem-box.on { border-color: color-mix(in srgb, #1f9d63 55%, var(--rule)); background: color-mix(in srgb, #1f9d63 9%, var(--card)); }
+.rem-text { display: grid; gap: 2px; flex: 1 1 260px; }
+.rem-warn { color: color-mix(in srgb, #9a2b1f 80%, var(--text)); font-weight: 600; }
+.rem-switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px 0 6px; border-radius: 999px; border: 1px solid var(--rule); background: var(--card); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.rem-switch:disabled { opacity: .5; cursor: not-allowed; }
+.rem-knob { width: 30px; height: 30px; border-radius: 50%; background: var(--muted); transition: background .15s; }
+.rem-switch[aria-checked="true"] { border-color: #1f9d63; }
+.rem-switch[aria-checked="true"] .rem-knob { background: #1f9d63; }
