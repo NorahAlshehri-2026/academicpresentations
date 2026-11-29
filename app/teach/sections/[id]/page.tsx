@@ -12,6 +12,7 @@ import DeleteSection from "@/app/_components/DeleteSection";
 import { ClassTracker, Legend } from "@/app/_components/ProgressTracker";
 import DeadlinesPanel from "@/app/_components/DeadlinesPanel";
 import { loadDeadlines } from "@/app/_lib/due";
+import FeedbackBoard from "@/app/_components/FeedbackBoard";
 
 /** The gradebook for one class: who has joined, what they have done, their marks. */
 export default async function Gradebook({ params }: { params: { id: string } }) {
@@ -47,7 +48,7 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
       .order("order_no"),
     supabase
       .from("submissions")
-      .select("id, student_id, lesson_id, attempt_no, created_at, feedback(scores)")
+      .select("id, student_id, lesson_id, attempt_no, created_at, feedback(scores, source, author_id)")
       .eq("section_id", sec.id),
     supabase.from("current_grades").select("submission_id, student_id, lesson_id, total").eq("section_id", sec.id),
   ]);
@@ -78,6 +79,42 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
   const avg = criterionAverages(allSubs.flatMap((s) => s.feedback ?? []));
   const weak = weakest(avg);
   const toMark = rows.reduce((a, r) => a + r.unmarked, 0);
+
+  // who each recording was shared with for feedback (teachers and admins may read these)
+  const subIds = allSubs.map((s) => s.id);
+  const { data: shareRows } = subIds.length
+    ? await supabase.from("submission_shares").select("submission_id, shared_with").in("submission_id", subIds)
+    : { data: [] as any[] };
+  const shares = (shareRows ?? []) as any[];
+  const nameOf = Object.fromEntries(students.map((s) => [s.id, s.full_name]));
+
+  const board = taskList.map((t) => ({
+    id: t.id,
+    title: t.title,
+    unit: t.unit,
+    rows: rows.map((r) => {
+      const act = r.grade.activities.find((a) => a.taskId === t.id);
+      const mine = allSubs.filter((s) => s.student_id === r.st.id && s.lesson_id === t.id);
+      const ids = new Set(mine.map((s) => s.id));
+      const gave = new Set<string>(
+        mine.flatMap((s) => ((s.feedback ?? []) as any[]).filter((f) => f.source === "peer" && f.author_id).map((f) => f.author_id))
+      );
+      const asked = new Set<string>(shares.filter((x) => ids.has(x.submission_id)).map((x) => x.shared_with));
+      const reviewers = Array.from(new Set([...asked, ...gave]))
+        .map((id) => ({ name: nameOf[id] ?? "Former classmate", done: gave.has(id) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return {
+        studentId: r.st.id,
+        name: r.st.full_name,
+        href: act?.latestId ? `/review/${act.latestId}` : null,
+        submitted: mine.length > 0,
+        late: !!act?.late,
+        overdue: !!act?.overdue,
+        reviewers,
+        mark: act?.mark ?? null,
+      };
+    }),
+  }));
 
   return (
     <>
@@ -122,6 +159,20 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
           />
         )}
       </div>
+
+      {students.length > 0 && (
+        <div className="card" id="feedback">
+          <div className="spread">
+            <h3>Submissions and peer feedback</h3>
+            <span className="pill">All students · by assignment</span>
+          </div>
+          <p className="tiny muted" style={{ marginTop: 4 }}>
+            Every student is listed under each assignment. Tap a row to listen and mark. <b>Completed</b>: the classmate
+            has given feedback. <b>Pending</b>: shared, still waiting. <b>Late</b>: recorded after the deadline.
+          </p>
+          <FeedbackBoard tasks={board} />
+        </div>
+      )}
 
       <div className="card">
         <h3>Students</h3>
