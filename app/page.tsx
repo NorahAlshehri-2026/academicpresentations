@@ -102,14 +102,51 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
             },
           ]
         : [];
+    // sample gamification data for the preview
+    const sampleXp = 85;
+    const sampleLevel = currentLevel(sampleXp);
+    const sampleBadges = ALL_BADGES.filter((b) => ["first_recording", "early_bird", "feedback_giver"].includes(b.id));
+    const sampleLeaderboard: LeaderEntry[] = [
+      { id: "s1", name: "Seba Mohannad Najjar", xp: 110, stars: 6, badges: 4, isYou: false },
+      { id: "s2", name: "Sara", xp: 85, stars: 4, badges: 3, isYou: true },
+      { id: "s3", name: "Ahmed Alsayagh", xp: 75, stars: 3, badges: 2, isYou: false },
+      { id: "s4", name: "Raghad Albandar", xp: 60, stars: 2, badges: 2, isYou: false },
+      { id: "s5", name: "Faisal Alshammari", xp: 45, stars: 2, badges: 1, isYou: false },
+      { id: "s6", name: "Yousif Alghamdi", xp: 40, stars: 1, badges: 1, isYou: false },
+    ];
+
     return (
       <>
         <PreviewBanner />
         <div className="pagehead">
           <h1>Welcome back, Sara</h1>
-          <p className="lead">Section 101 · Semester 1, 2026-27 <span className="tiny">(sample details)</span></p>
+          <p className="lead">
+            Section 101 · Semester 1, 2026-27 <span className="tiny">(sample details)</span>
+            <span className="level-badge" title={`${sampleXp} XP`}>{sampleLevel.icon} {sampleLevel.name}</span>
+          </p>
         </div>
         <DueNotice upcoming={sampleDue} overdue={[]} sample />
+
+        {/* Gamification dashboard */}
+        <div className="card">
+          <LevelBar xp={sampleXp} />
+          <div className="row" style={{ marginTop: 10, gap: 8 }}>
+            <span className="pill">⭐ 4 stars</span>
+            <span className="pill">🏅 3 badges</span>
+            <span className="pill">4/10 activities</span>
+          </div>
+          <div className="home-badges">
+            {sampleBadges.map((b) => (
+              <span key={b.id} className="home-badge" title={b.description}>
+                <span className="badge-icon">{b.icon}</span> {b.name}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Class leaderboard */}
+        <ClassLeaderboard entries={sampleLeaderboard} myId="s2" />
+
         <Tiles items={STUDENT_TILES} />
         {course && first ? (
           <NextStep
@@ -119,7 +156,7 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
               </>
             }
             href={`/learn/${course.id}/${first.id}`}
-            label="Record your first activity"
+            label="Record your next activity"
             icon="mic"
           />
         ) : (
