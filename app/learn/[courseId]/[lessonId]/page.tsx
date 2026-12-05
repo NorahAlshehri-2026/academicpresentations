@@ -239,6 +239,17 @@ export default async function LessonPage({
   const usedFinal = mine.some((s) => s.attempt_no >= MAX_ATTEMPTS);
   const nextAttempt = usedFinal ? 0 : mine.some((s) => s.attempt_no === 1) ? 2 : 1;
 
+  // how many distinct activities has this student submitted? (for motivational messages)
+  const { data: allMySubs } = await supabase
+    .from("submissions")
+    .select("lesson_id")
+    .eq("student_id", profile.id);
+  const totalSubmitted = new Set((allMySubs ?? []).map((s: any) => s.lesson_id)).size;
+  // is the deadline > 24h away?
+  const isEarly = deadline?.due_at
+    ? new Date(deadline.due_at).getTime() - Date.now() >= 24 * 60 * 60 * 1000
+    : false;
+
   // staff who are not in a class of this course see the student view without saving
   const previewOnly = staff && !sectionId;
 
@@ -287,6 +298,8 @@ export default async function LessonPage({
           prepSeconds={lesson.prep_seconds ?? 120}
           targetSeconds={target}
           nextAttempt={nextAttempt}
+          totalSubmitted={totalSubmitted}
+          isEarly={isEarly}
         />
       )}
 
