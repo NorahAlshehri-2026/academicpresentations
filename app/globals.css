@@ -1189,3 +1189,37 @@ a.fb-row:hover { background: var(--tint); }
 .coach-step-num { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #1f7fa8; color: #fff; font-size: 13px; font-weight: 700; flex-shrink: 0; }
 .coach-prompt { min-height: 100px; font-size: 12px; border-radius: 10px; background: var(--tint); border: 1px solid var(--rule); padding: 10px; resize: vertical; }
 .coach-reply { min-height: 80px; border-radius: 10px; }
+
+/* ═══════════════ Save Celebration ═════════════════════════════════════════ */
+.save-celebration {
+  margin-top: 14px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: color-mix(in srgb, #1f9d63 10%, var(--card));
+  border: 1px solid color-mix(in srgb, #1f9d63 30%, var(--rule));
+  text-align: center;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity .35s ease, transform .35s ease;
+}
+.save-celebration.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+.save-celebration-msg {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+  margin: 0 0 4px;
+}
+.save-celebration-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #f5a623 15%, var(--card));
+  border: 1px solid color-mix(in srgb, #f5a623 30%, var(--rule));
+}

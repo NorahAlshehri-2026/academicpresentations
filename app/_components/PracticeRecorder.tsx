@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { browserClient } from "@/app/_lib/supabase-browser";
 import { metricsOf, mmss, paceLabel } from "@/app/_lib/format";
 import { transcribeOnDevice } from "@/app/_lib/transcribe";
+import { afterSaveMessage } from "@/app/_lib/motivational";
+import SaveCelebration from "./SaveCelebration";
 
 type Props = {
   lessonId: string;
@@ -16,6 +18,10 @@ type Props = {
   nextAttempt: number;
   /** staff looking at the student view: everything works except saving */
   preview?: boolean;
+  /** total activities this student has submitted (for motivational messages) */
+  totalSubmitted?: number;
+  /** is the deadline still > 24 h away? */
+  isEarly?: boolean;
 };
 
 const OVERRUN = 45; // seconds past the target before the clock stops itself
@@ -59,6 +65,8 @@ export default function PracticeRecorder({
   targetSeconds,
   nextAttempt,
   preview = false,
+  totalSubmitted = 0,
+  isEarly = false,
 }: Props) {
   const router = useRouter();
   const final = nextAttempt >= 2;
@@ -80,6 +88,7 @@ export default function PracticeRecorder({
   const [transcribeFailed, setTranscribeFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [celebration, setCelebration] = useState<string | null>(null);
 
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -284,6 +293,16 @@ export default function PracticeRecorder({
       return;
     }
 
+    // Show motivational celebration
+    const msg = afterSaveMessage({
+      isFirstEver: totalSubmitted === 0 && nextAttempt === 1,
+      isSecondAttempt: nextAttempt >= 2,
+      isEarly,
+      totalDone: totalSubmitted + 1,
+    });
+    setCelebration(msg);
+    setSaving(false);
+
     router.refresh();
   }
 
@@ -431,6 +450,8 @@ export default function PracticeRecorder({
 
         {error && <div className="err" style={{ marginTop: 12 }}>{error}</div>}
       </div>
+
+      {celebration && <SaveCelebration message={celebration} />}
     </>
   );
 }
