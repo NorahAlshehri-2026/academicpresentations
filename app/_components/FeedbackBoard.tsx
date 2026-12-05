@@ -20,6 +20,16 @@ export type BoardRow = {
   overdue: boolean;
   reviewers: BoardReviewer[];
   mark: number | null;
+  /** ISO date-time of the latest submission */
+  submittedAt: string | null;
+  /** duration of the recording in seconds */
+  duration: number | null;
+  /** target duration in seconds */
+  target: number | null;
+  /** number of attempts */
+  attempts: number;
+  /** whether AI feedback exists */
+  hasAi: boolean;
 };
 export type BoardTask = { id: string; title: string; unit: number; rows: BoardRow[] };
 
@@ -65,51 +75,84 @@ function StatusIcon({ s }: { s: Status }) {
   return <svg {...common}><path d="M4 8h8" /></svg>;
 }
 
+const mmss = (s: number | null) => {
+  if (s == null) return "—";
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${String(sec).padStart(2, "0")}`;
+};
+
+const fmtDateTime = (iso: string | null) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Riyadh" });
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Riyadh" });
+  return `${day}, ${time}`;
+};
+
 function Row({ r }: { r: BoardRow }) {
   const s = statusOf(r);
+
   const inner = (
-    <>
-      <span className="fb-who">
+    <div className="fb-card-row">
+      {/* Student info */}
+      <div className="fb-student">
         <Avatar name={r.name} />
-        <span>
-          <span className="fb-lbl">Submitted by</span>
+        <div className="fb-student-info">
           <span className="fb-name">{r.name}</span>
-          {r.late && <span className="fb-late">Late</span>}
-        </span>
-      </span>
-      <span className="fb-who">
+          {r.submitted ? (
+            <span className="fb-meta">
+              {fmtDateTime(r.submittedAt)} · {mmss(r.duration)}{r.target ? ` of ${mmss(r.target)}` : ""}
+              {r.attempts > 1 && ` · attempt ${r.attempts}`}
+            </span>
+          ) : (
+            <span className="fb-meta">{r.overdue ? "Overdue — deadline passed" : "Not submitted"}</span>
+          )}
+        </div>
+        {r.late && <span className="fb-late">Late</span>}
+      </div>
+
+      {/* Peer reviewers */}
+      <div className="fb-peers">
+        <span className="fb-lbl">Peer feedback</span>
         {r.reviewers.length ? (
-          <span>
-            <span className="fb-lbl">Feedback by</span>
+          <div className="fb-rev-list">
             {r.reviewers.map((v, i) => (
-              <span key={i} className={`fb-rev ${v.done ? "done" : "wait"}`} title={v.done ? "Feedback given" : "Feedback not given yet"}>
+              <span key={i} className={`fb-rev ${v.done ? "done" : "wait"}`} title={v.done ? "Feedback given" : "Waiting for feedback"}>
                 <StatusIcon s={v.done ? "completed" : "pending"} />
                 {v.name}
               </span>
             ))}
-          </span>
+          </div>
         ) : (
-          <span className="fb-nobody">
-            <span className="fb-lbl">Feedback by</span>
-            {r.submitted ? "Not shared yet" : "—"}
-          </span>
+          <span className="fb-rev-none">{r.submitted ? "Not shared" : "—"}</span>
         )}
-      </span>
-      <span className={`fb-status ${s}`}>
-        <StatusIcon s={s} />
-        {LABEL[s]}
-      </span>
-      <span className={`fb-mark ${r.mark !== null ? "marked" : r.submitted ? "todo" : "blank"}`}>
-        {r.mark !== null ? `${r.mark}/20` : r.submitted ? "To mark" : "—"}
-      </span>
-    </>
+        {r.hasAi && <span className="fb-ai-tag">🎯 AI Coach</span>}
+      </div>
+
+      {/* Grade */}
+      <div className="fb-grade-col">
+        <span className="fb-lbl">Grade</span>
+        <span className={`fb-grade ${r.mark !== null ? "marked" : r.submitted ? "todo" : "blank"}`}>
+          {r.mark !== null ? `${r.mark}/20` : r.submitted ? "To mark" : "—"}
+        </span>
+      </div>
+
+      {/* Play icon */}
+      {r.submitted && (
+        <span className="fb-play" title="Listen and mark">▶</span>
+      )}
+    </div>
   );
+
   return r.href ? (
-    <Link className="fb-row" href={r.href} title="Open this recording to listen and mark">
+    <Link className="fb-row-link" href={r.href}>
       {inner}
     </Link>
   ) : (
-    <div className="fb-row off">{inner}</div>
+    <div className="fb-row-link off">
+      {inner}
+    </div>
   );
 }
 
