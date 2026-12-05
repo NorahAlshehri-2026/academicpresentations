@@ -6,9 +6,10 @@ import Icon from "@/app/_components/Icon";
 import { PreviewBanner } from "@/app/_components/StudentPreview";
 import DueNotice, { type DueItem } from "@/app/_components/DueNotice";
 import { studentDue, riyadhParts, fromRiyadh } from "@/app/_lib/due";
-import { activityStars, earnedBadges, computeXp, currentLevel, type ActivityData, type StudentContext } from "@/app/_lib/gamification";
+import { activityStars, earnedBadges, computeXp, currentLevel, ALL_BADGES, type ActivityData, type StudentContext } from "@/app/_lib/gamification";
 import { courseGrade } from "@/app/_lib/scores";
 import LevelBar from "@/app/_components/LevelBar";
+import ClassLeaderboard, { type LeaderEntry } from "@/app/_components/ClassLeaderboard";
 
 type Tile = { href: string; icon: string; colour: string; title: string; text: string };
 
@@ -168,7 +169,7 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
       .eq("shared_with", profile.id),
     supabase
       .from("enrolments")
-      .select("section:sections(number, term)")
+      .select("section_id, section:sections(number, term)")
       .eq("student_id", profile.id)
       .eq("status", "active")
       .limit(1)
@@ -245,6 +246,91 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
   const homeXp = computeXp(gradeHome.total, homeTotalStars, homeBadges.length);
   const homeLevel = currentLevel(homeXp);
 
+  // ── leaderboard: compute XP for all classmates in the same section ──
+  let leaderboard: LeaderEntry[] = [];
+  const myEnrolment = (enrol as any);
+  const mySectionId = myEnrolment?.section_id ?? null;
+  if (mySectionId) {
+    // get all students in the same section
+    const { data: sectionStudents } = await supabase
+      .from("enrolments")
+      .select("student_id, student:profiles!enrolments_student_id_fkey(id, full_name)")
+      .eq("section_id", mySectionId)
+      .eq("status", "active");
+
+    const students = (sectionStudents ?? []) as any[];
+    if (students.length > 1) {
+      // fetch all submissions + marks for the section
+      const studentIds = students.map((s: any) => s.student_id);
+      const { data: sectionSubs } = await supabase
+        .from("submissions")
+        .select("id, student_id, lesson_id, attempt_no, created_at, feedback(source)")
+        .in("student_id", studentIds);
+      const allSectionSubs = (sectionSubs ?? []) as any[];
+      const sectionSubIds = allSectionSubs.map((s: any) => s.id);
+      const { data: sectionMarks } = sectionSubIds.length
+        ? await supabase.from("current_grades").select("submission_id, total").in("submission_id", sectionSubIds)
+        : { data: [] as any[] };
+      const allSectionMarks = (sectionMarks ?? []) as any[];
+
+      // compute XP for each student
+      const { data: peerFeedbacks } = await supabase
+        .from("feedback")
+        .select("author_id")
+        .eq("source", "peer")
+        .in("author_id", studentIds);
+      const peerGivenSet = new Set((peerFeedbacks ?? []).map((f: any) => f.author_id));
+
+      leaderboard = students.map((s: any) => {
+        const sid = s.student_id;
+        const studentSubs = allSectionSubs.filter((sub: any) => sub.student_id === sid);
+        const actData: ActivityData[] = practice.map((t: any) => {
+          const mine = studentSubs
+            .filter((sub: any) => sub.lesson_id === t.id)
+            .sort((a: any, b: any) => b.attempt_no - a.attempt_no);
+          const latest = mine[0] ?? null;
+          const latestMark = latest ? allSectionMarks.find((m: any) => m.submission_id === latest.id)?.total ?? null : null;
+          return {
+            taskId: t.id,
+            unit: t.unit ?? 1,
+            mark: latestMark !== null ? Number(latestMark) : null,
+            submittedAt: latest?.created_at ?? null,
+            dueAt: deadlines.due[t.id] ?? null,
+            feedbackSources: (latest?.feedback ?? []).map((f: any) => f.source).filter(Boolean),
+            attemptCount: mine.length,
+            firstAttemptMark: null,
+          };
+        });
+        const ctx: StudentContext = {
+          activities: actData,
+          gavePeerFeedback: peerGivenSet.has(sid),
+          bestGameScore: null,
+        };
+        const badges = earnedBadges(ctx);
+        const totalStars = actData.reduce((sum, a) => sum + (activityStars(a.mark, a.submittedAt, a.dueAt, a.feedbackSources) ?? 0), 0);
+        const grade = courseGrade(
+          sid,
+          practice.map((l) => ({ id: l.id, unit: (l as any).unit ?? 1 })),
+          studentSubs.map((sub: any) => ({ id: sub.id, student_id: sid, lesson_id: sub.lesson_id, attempt_no: sub.attempt_no, created_at: sub.created_at })),
+          allSectionMarks,
+          deadlines.due
+        );
+        const xp = computeXp(grade.total, totalStars, badges.length);
+        return {
+          id: sid,
+          name: s.student?.full_name ?? "Student",
+          xp,
+          stars: totalStars,
+          badges: badges.length,
+          isYou: sid === profile!.id,
+        };
+      });
+    }
+  }
+
+  // badges earned by this student, with details
+  const myBadgeDetails = ALL_BADGES.filter((b) => homeBadges.includes(b.id));
+
   return (
     <>
       <div className="pagehead">
@@ -256,6 +342,29 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
       </div>
 
       <DueNotice upcoming={upcoming} overdue={overdue} />
+
+      {/* ── Gamification dashboard ── */}
+      <div className="card">
+        <LevelBar xp={homeXp} />
+        <div className="row" style={{ marginTop: 10, gap: 8 }}>
+          <span className="pill">⭐ {homeTotalStars} stars</span>
+          <span className="pill">🏅 {homeBadges.length} badge{homeBadges.length === 1 ? "" : "s"}</span>
+          <span className="pill">{attempted.size}/{practice.length} activities</span>
+        </div>
+        {myBadgeDetails.length > 0 && (
+          <div className="home-badges">
+            {myBadgeDetails.map((b) => (
+              <span key={b.id} className="home-badge" title={b.description}>
+                <span className="badge-icon">{b.icon}</span> {b.name}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {leaderboard.length > 1 && (
+        <ClassLeaderboard entries={leaderboard} myId={profile.id} />
+      )}
 
       <Tiles items={STUDENT_TILES} />
 
