@@ -10,12 +10,15 @@ const ASSISTANTS: [string, string][] = [
 ];
 
 /**
- * AI feedback, free of charge: the site writes the request, the student pastes
- * it into any free AI assistant, then pastes the reply back here, where it is
- * read and saved with the recording.
+ * AI Coach panel: available right after a recording is made (no longer gated
+ * behind peer feedback). Styled as a coaching conversation rather than a
+ * mechanical step.
  *
- * If the academy has switched on paid automatic feedback (AI_FEEDBACK_AUTO=on
- * as well as an API key in the hosting settings), a one-tap button appears too.
+ * The free way (default): the site writes a coaching request, the student
+ * pastes it into any free AI assistant, then pastes the reply back.
+ *
+ * The automatic way (optional): one tap when AI_FEEDBACK_AUTO=on and an API
+ * key is set.
  */
 export default function AiFeedbackButton({
   submissionId,
@@ -38,7 +41,9 @@ export default function AiFeedbackButton({
   const [error, setError] = useState<string | null>(null);
 
   if (hasAi) return null;
-  const ready = hasPeer && hasTranscript;
+
+  // Coach is available as soon as there is a transcript — no peer gate
+  const ready = hasTranscript;
 
   async function write() {
     setBusy(true);
@@ -47,7 +52,7 @@ export default function AiFeedbackButton({
     const body = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {
-      setError(body.error ?? "The request could not be written.");
+      setError(body.error ?? "The coach could not prepare your feedback.");
       return;
     }
     setPrompt(body.prompt);
@@ -75,69 +80,88 @@ export default function AiFeedbackButton({
     const out = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {
-      setError(out.error ?? "The feedback could not be saved.");
+      setError(out.error ?? "The coaching feedback could not be saved.");
       return;
     }
     router.refresh();
   }
 
   return (
-    <div style={{ marginTop: 16, borderTop: "1px solid var(--rule)", paddingTop: 14 }}>
-      <h3 style={{ fontSize: 14 }}>AI feedback</h3>
-      <p className="small muted" style={{ marginTop: 4 }}>
-        Free: the site writes the request for you, you paste it into any free AI assistant, then paste its answer
-        back here. It checks the same lesson objectives (or, for the final presentation, the rubric) from your
-        transcript and timing; eye contact and posture stay your classmate&rsquo;s job.
-      </p>
+    <div className="coach-panel">
+      <div className="coach-header">
+        <span className="coach-icon">🎯</span>
+        <div>
+          <h3 className="coach-title">AI Coach</h3>
+          <p className="tiny muted">Your personal speaking coach — available after every recording</p>
+        </div>
+      </div>
 
       {!hasTranscript ? (
-        <div className="note" style={{ marginTop: 10 }}>
-          There is no transcript on this attempt, so there is nothing for the AI to read.
-        </div>
-      ) : !hasPeer ? (
-        <div className="note" style={{ marginTop: 10 }}>
-          Classmate feedback comes first. Share this recording, and once a classmate has given feedback the AI builds on
-          what they said.
+        <div className="coach-note">
+          <span className="coach-icon-sm">🎙️</span>
+          There is no transcript on this attempt yet, so the coach has nothing to work from.
         </div>
       ) : null}
 
       {!prompt ? (
-        <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn gold" onClick={write} disabled={busy || !ready} style={{ flex: 1 }}>
-            {busy ? "Writing…" : "Write the feedback request"}
-          </button>
-          {auto && (
-            <button className="btn ghost" onClick={() => send({})} disabled={busy || !ready}>
-              Get it automatically
+        <div style={{ marginTop: 12 }}>
+          <p className="small" style={{ marginBottom: 10 }}>
+            The coach analyses your transcript, timing and{hasPeer ? " classmate feedback" : " lesson objectives"} to give you
+            targeted advice on what to improve in your next attempt.
+          </p>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn coach-btn" onClick={write} disabled={busy || !ready} style={{ flex: 1 }}>
+              {busy ? "Preparing…" : "🎯 Get coaching"}
             </button>
-          )}
+            {auto && (
+              <button className="btn ghost" onClick={() => send({})} disabled={busy || !ready}>
+                ⚡ Instant coaching
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div style={{ marginTop: 12 }}>
-          <div className="note">
-            <b>Step 1.</b> Copy the request and open a free assistant. Paste it in and send.
-            <textarea readOnly value={prompt} onFocus={(e) => e.currentTarget.select()} style={{ minHeight: 120, marginTop: 8, fontSize: 12.5 }} />
-            <div className="row" style={{ marginTop: 8 }}>
-              <button type="button" className="btn sm" onClick={copy}>{copied ? "Copied" : "Copy the request"}</button>
+          <div className="coach-steps">
+            <div className="coach-step">
+              <span className="coach-step-num">1</span>
+              <div>
+                <b>Copy and ask</b>
+                <p className="tiny muted">Copy the coaching request below and paste it into any free AI assistant.</p>
+              </div>
+            </div>
+            <textarea readOnly value={prompt} onFocus={(e) => e.currentTarget.select()} className="coach-prompt" />
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              <button type="button" className="btn sm coach-btn" onClick={copy}>
+                {copied ? "✓ Copied" : "Copy request"}
+              </button>
               {ASSISTANTS.map(([name, url]) => (
                 <a key={name} className="btn ghost sm" href={url} target="_blank" rel="noopener noreferrer">
-                  Open {name}
+                  {name}
                 </a>
               ))}
             </div>
-            <p className="tiny muted" style={{ margin: "8px 0 0" }}>Any assistant works. A free account is enough.</p>
           </div>
 
-          <label className="fld" htmlFor={`ai-${submissionId}`}>Step 2. Paste the assistant&rsquo;s whole answer here</label>
-          <textarea
-            id={`ai-${submissionId}`}
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-            placeholder='It starts with { …'
-          />
-          <button className="btn gold block" style={{ marginTop: 10 }} onClick={() => send({ reply })} disabled={busy || !reply.trim()}>
-            {busy ? "Saving…" : "Save the AI feedback"}
-          </button>
+          <div className="coach-steps" style={{ marginTop: 14 }}>
+            <div className="coach-step">
+              <span className="coach-step-num">2</span>
+              <div>
+                <b>Paste the coaching</b>
+                <p className="tiny muted">Paste the assistant&rsquo;s full answer below to save it with your recording.</p>
+              </div>
+            </div>
+            <textarea
+              id={`ai-${submissionId}`}
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              placeholder='Paste the AI answer here — it starts with { …'
+              className="coach-reply"
+            />
+            <button className="btn coach-btn block" onClick={() => send({ reply })} disabled={busy || !reply.trim()}>
+              {busy ? "Saving…" : "💾 Save coaching feedback"}
+            </button>
+          </div>
         </div>
       )}
 

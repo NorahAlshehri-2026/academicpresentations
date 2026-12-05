@@ -1143,3 +1143,49 @@ a.fb-row:hover { background: var(--tint); }
 .rem-knob { width: 30px; height: 30px; border-radius: 50%; background: var(--muted); transition: background .15s; }
 .rem-switch[aria-checked="true"] { border-color: #1f9d63; }
 .rem-switch[aria-checked="true"] .rem-knob { background: #1f9d63; }
+
+/* ═══════════════ Gamification: Stars, Badges, Levels ═══════════════════════ */
+
+/* Stars — the central gamification element */
+.stars { display: inline-flex; gap: 1px; line-height: 1; }
+.star-on { color: #f5a623; filter: drop-shadow(0 1px 2px rgba(245,166,35,.35)); }
+.star-off { color: var(--muted); opacity: .35; }
+.stars-grid { display: grid; gap: 6px; }
+.stars-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 10px; background: var(--tint); }
+.stars-row .small { flex: 1; }
+
+/* Level bar */
+.level-bar { padding: 4px 0; }
+.level-head { display: flex; align-items: center; gap: 8px; }
+.level-icon { font-size: 28px; line-height: 1; }
+.level-name { font-weight: 700; font-size: 17px; flex: 1; }
+.level-xp { font-weight: 600; color: var(--muted); font-size: 14px; }
+.level-track { height: 10px; border-radius: 999px; background: var(--tint); overflow: hidden; margin-top: 8px; }
+.level-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #1f9d63, #2bc87a); transition: width .4s ease; }
+.level-badge { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, #f5a623 15%, var(--card)); font-size: 13px; font-weight: 600; white-space: nowrap; }
+
+/* Badges */
+.badge-shelf { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.badge-item { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 72px; padding: 10px 4px; border-radius: 12px; background: var(--tint); text-align: center; transition: transform .15s; }
+.badge-item.earned { background: color-mix(in srgb, #f5a623 12%, var(--card)); border: 1px solid color-mix(in srgb, #f5a623 30%, var(--rule)); }
+.badge-item.earned:hover { transform: scale(1.05); }
+.badge-item.locked { opacity: .35; filter: grayscale(1); }
+.badge-icon { font-size: 26px; line-height: 1; }
+.badge-name { font-size: 10px; font-weight: 600; line-height: 1.2; color: var(--text); }
+.badge-item.locked .badge-name { color: var(--muted); }
+
+/* ═══════════════ AI Coach Panel ════════════════════════════════════════════ */
+.coach-panel { margin-top: 16px; padding: 16px; border-radius: 14px; background: color-mix(in srgb, #1f7fa8 8%, var(--card)); border: 1px solid color-mix(in srgb, #1f7fa8 25%, var(--rule)); }
+.coach-header { display: flex; align-items: center; gap: 10px; }
+.coach-icon { font-size: 28px; line-height: 1; }
+.coach-icon-sm { font-size: 18px; }
+.coach-title { font-size: 16px; font-weight: 700; margin: 0; color: var(--text); }
+.coach-note { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: var(--tint); font-size: 13px; color: var(--muted); }
+.coach-btn { background: #1f7fa8 !important; color: #fff !important; border: none !important; }
+.coach-btn:hover { background: #196d91 !important; }
+.coach-btn:disabled { background: color-mix(in srgb, #1f7fa8 40%, var(--card)) !important; color: color-mix(in srgb, #fff 50%, var(--card)) !important; }
+.coach-steps { display: grid; gap: 8px; }
+.coach-step { display: flex; gap: 10px; align-items: flex-start; }
+.coach-step-num { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #1f7fa8; color: #fff; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+.coach-prompt { min-height: 100px; font-size: 12px; border-radius: 10px; background: var(--tint); border: 1px solid var(--rule); padding: 10px; resize: vertical; }
+.coach-reply { min-height: 80px; border-radius: 10px; }
