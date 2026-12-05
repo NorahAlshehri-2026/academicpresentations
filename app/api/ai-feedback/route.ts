@@ -48,15 +48,12 @@ async function load(submissionId: string | null): Promise<Loaded> {
   }
   if (!sub.transcript?.trim()) return { error: "There is no transcript to work from.", status: 400 };
 
+  // Load peer/teacher feedback if it exists (coach builds on it when available)
   const { data: peer } = await supabase
     .from("feedback")
     .select("source, scores, strengths, improve")
     .eq("submission_id", submissionId)
     .in("source", ["peer", "teacher"]);
-
-  if (!peer?.length) {
-    return { error: "Classmate feedback comes first. Share this recording and ask a classmate to give feedback.", status: 400 };
-  }
 
   const { data: existing } = await supabase
     .from("feedback")
@@ -83,8 +80,7 @@ TARGET LENGTH: ${target} seconds. ACTUAL: ${actual} seconds (${timing}).
 TRANSCRIPT (automatic speech-to-text, so expect transcription errors; judge the speaking, not the spelling):
 """${sub.transcript.slice(0, 8000)}"""
 
-FEEDBACK ALREADY GIVEN BY A CLASSMATE OR TEACHER:
-${JSON.stringify(peer)}
+${peer?.length ? `FEEDBACK ALREADY GIVEN BY A CLASSMATE OR TEACHER:\n${JSON.stringify(peer)}` : "No classmate or teacher feedback has been given yet. Coach the student based on the transcript and timing alone."}
 
 ${
     objectives

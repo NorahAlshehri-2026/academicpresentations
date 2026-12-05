@@ -4,10 +4,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { browserClient } from "@/app/_lib/supabase-browser";
 
+/** Maximum number of classmates a recording can be shared with for peer review. */
+const MAX_REVIEWERS = 2;
+
 /**
  * One tap shares a recording with a classmate; tapping again stops sharing.
- * The database checks that the recording is yours and that the classmate is
- * in the same class, so nothing here has to be trusted.
+ * Limited to MAX_REVIEWERS classmates per recording. The database checks that
+ * the recording is yours and that the classmate is in the same class, so
+ * nothing here has to be trusted.
  */
 export default function SharePanel({
   submissionId,
@@ -22,6 +26,7 @@ export default function SharePanel({
   const [shared, setShared] = useState(new Set(sharedWith));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const atLimit = shared.size >= MAX_REVIEWERS;
 
   async function toggle(id: string) {
     setBusy(id);
@@ -57,8 +62,8 @@ export default function SharePanel({
     <div className="sep">
       <h3 style={{ fontSize: 14 }}>Share with a classmate</h3>
       <p className="tiny muted" style={{ marginTop: 4 }}>
-        Tap <b>Share</b> and this recording appears on their <b>Shared with me</b> page, ready for them to
-        score. Your teacher can already hear all your recordings.
+        Choose up to <b>{MAX_REVIEWERS} classmates</b> to review this recording. Tap <b>Share</b> and it appears on
+        their <b>Shared with me</b> page, ready for them to score. Your teacher can already hear all your recordings.
       </p>
       {classmates.length ? (
         <div style={{ marginTop: 6 }}>
@@ -71,10 +76,11 @@ export default function SharePanel({
                   type="button"
                   className={`btn sm ${on ? "ghost" : "gold"}`}
                   onClick={() => toggle(p.id)}
-                  disabled={busy === p.id}
+                  disabled={busy === p.id || (!on && atLimit)}
                   aria-pressed={on}
+                  title={!on && atLimit ? `You can share with up to ${MAX_REVIEWERS} classmates` : undefined}
                 >
-                  {busy === p.id ? "…" : on ? "Shared ✓" : "Share"}
+                  {busy === p.id ? "…" : on ? "Shared ✓" : atLimit ? `${MAX_REVIEWERS} chosen` : "Share"}
                 </button>
               </div>
             );

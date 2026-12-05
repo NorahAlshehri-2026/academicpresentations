@@ -6,6 +6,9 @@ import Icon from "@/app/_components/Icon";
 import { PreviewBanner } from "@/app/_components/StudentPreview";
 import DueNotice, { type DueItem } from "@/app/_components/DueNotice";
 import { studentDue, riyadhParts, fromRiyadh } from "@/app/_lib/due";
+import { activityStars, earnedBadges, computeXp, currentLevel, type ActivityData, type StudentContext } from "@/app/_lib/gamification";
+import { courseGrade } from "@/app/_lib/scores";
+import LevelBar from "@/app/_components/LevelBar";
 
 type Tile = { href: string; icon: string; colour: string; title: string; text: string };
 
@@ -174,7 +177,8 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
     studentDue(supabase, profile.id),
   ]);
 
-  const attempted = new Set(((subs ?? []) as any[]).map((s) => s.lesson_id));
+  const subsArr = ((subs ?? []) as any[]);
+  const attempted = new Set(subsArr.map((s) => s.lesson_id));
   const practice = lessons.filter((l) => l.kind === "practice");
   const next = practice.find((l) => !attempted.has(l.id)) ?? null;
   const waiting = ((shared ?? []) as any[]).filter(
@@ -200,12 +204,54 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
   const upcoming = waitingDue.filter((d) => new Date(d.dueAt).getTime() >= now);
   const overdue = waitingDue.filter((d) => new Date(d.dueAt).getTime() < now);
 
+  // ── gamification: quick level for the Home page ───────────────────────
+  const [{ data: subsFull }, { data: marksHome }, { count: peerGiven }] = await Promise.all([
+    supabase
+      .from("submissions")
+      .select("id, lesson_id, attempt_no, created_at, feedback(source)")
+      .eq("student_id", profile.id),
+    supabase
+      .from("current_grades")
+      .select("submission_id, total")
+      .in("submission_id", subsArr.map((s) => s.id)),
+    supabase.from("feedback").select("id", { count: "exact", head: true }).eq("author_id", profile.id).eq("source", "peer"),
+  ]);
+  const allSubsHome = (subsFull ?? []) as any[];
+  const allMarksHome = (marksHome ?? []) as any[];
+  const gradeHome = courseGrade(
+    profile.id,
+    practice.map((l) => ({ id: l.id, unit: (l as any).unit ?? 1 })),
+    allSubsHome.map((s: any) => ({ id: s.id, student_id: profile.id, lesson_id: s.lesson_id, attempt_no: s.attempt_no, created_at: s.created_at })),
+    allMarksHome,
+    deadlines.due
+  );
+  const homeActData: ActivityData[] = practice.map((t: any) => {
+    const mine = allSubsHome.filter((s: any) => s.lesson_id === t.id).sort((a: any, b: any) => b.attempt_no - a.attempt_no);
+    const latest = mine[0] ?? null;
+    const latestMark = latest ? allMarksHome.find((m: any) => m.submission_id === latest.id)?.total ?? null : null;
+    return {
+      taskId: t.id, unit: t.unit ?? 1,
+      mark: latestMark !== null ? Number(latestMark) : null,
+      submittedAt: latest?.created_at ?? null,
+      dueAt: deadlines.due[t.id] ?? null,
+      feedbackSources: (latest?.feedback ?? []).map((f: any) => f.source).filter(Boolean),
+      attemptCount: mine.length,
+      firstAttemptMark: null,
+    };
+  });
+  const homeCtx: StudentContext = { activities: homeActData, gavePeerFeedback: (peerGiven ?? 0) > 0, bestGameScore: null };
+  const homeBadges = earnedBadges(homeCtx);
+  const homeTotalStars = homeActData.reduce((s, a) => s + (activityStars(a.mark, a.submittedAt, a.dueAt, a.feedbackSources) ?? 0), 0);
+  const homeXp = computeXp(gradeHome.total, homeTotalStars, homeBadges.length);
+  const homeLevel = currentLevel(homeXp);
+
   return (
     <>
       <div className="pagehead">
         <h1>Welcome back, {firstName(profile.full_name)}</h1>
         <p className="lead">
           {sec ? `Section ${sec.number} · ${sec.term}` : "Open your class link to join your class."}
+          <span className="level-badge" title={`${homeXp} XP`}>{homeLevel.icon} {homeLevel.name}</span>
         </p>
       </div>
 
