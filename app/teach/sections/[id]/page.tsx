@@ -42,14 +42,14 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
       .eq("status", "active"),
     supabase
       .from("lessons")
-      .select("id, title, unit, order_no")
+      .select("id, title, unit, order_no, target_seconds")
       .eq("course_id", sec.course_id)
       .eq("kind", "practice")
       .order("unit")
       .order("order_no"),
     supabase
       .from("submissions")
-      .select("id, student_id, lesson_id, attempt_no, created_at, feedback(scores, source, author_id)")
+      .select("id, student_id, lesson_id, attempt_no, created_at, duration_seconds, feedback(scores, source, author_id)")
       .eq("section_id", sec.id),
     supabase.from("current_grades").select("submission_id, student_id, lesson_id, total").eq("section_id", sec.id),
   ]);
@@ -113,6 +113,8 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
       const reviewers = Array.from(new Set([...asked, ...gave]))
         .map((id) => ({ name: nameOf[id] ?? "Former classmate", done: gave.has(id) }))
         .sort((a, b) => a.name.localeCompare(b.name));
+      const latest = mine.sort((a, b) => b.attempt_no - a.attempt_no)[0] ?? null;
+      const hasAi = mine.some((s) => ((s.feedback ?? []) as any[]).some((f) => f.source === "ai"));
       return {
         studentId: r.st.id,
         name: r.st.full_name,
@@ -122,6 +124,11 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
         overdue: !!act?.overdue,
         reviewers,
         mark: act?.mark ?? null,
+        submittedAt: latest?.created_at ?? null,
+        duration: latest?.duration_seconds ?? null,
+        target: t.target_seconds ?? null,
+        attempts: mine.length,
+        hasAi,
       };
     }),
   }));
