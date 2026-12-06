@@ -181,6 +181,7 @@ th { background: var(--tint); color: var(--ink); font-size: 11px; text-transform
   color: var(--text); font-family: inherit;
 }
 .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.seg.wide button { width: auto; height: auto; min-height: 40px; padding: 0 16px; white-space: nowrap; }
 .rbar { height: 6px; border-radius: 999px; background: var(--tint); overflow: hidden; flex: 1; }
 .rbar > i { display: block; height: 100%; background: var(--ink); }
 

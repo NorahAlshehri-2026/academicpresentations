@@ -14,7 +14,7 @@ export default function SubmissionTracker({ tasks }: { tasks: BoardTask[] }) {
     <>
       <div className="row" style={{ marginTop: 12, gap: 10, alignItems: "center" }}>
         <b className="small">Track</b>
-        <div className="seg" role="group" aria-label="Track submissions">
+        <div className="seg wide" role="group" aria-label="Track submissions">
           <button type="button" aria-pressed={by === "activity"} onClick={() => setBy("activity")}>Per activity</button>
           <button type="button" aria-pressed={by === "student"} onClick={() => setBy("student")}>Per student</button>
         </div>
