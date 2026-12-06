@@ -65,22 +65,23 @@ function StatusIcon({ s }: { s: Status }) {
   return <svg {...common}><path d="M4 8h8" /></svg>;
 }
 
-function Row({ r }: { r: BoardRow }) {
+/** `activity` is set in the per-student view, where each row is one activity rather than one student */
+function Row({ r, activity }: { r: BoardRow; activity?: { num: number; title: string; unit: number } }) {
   const s = statusOf(r);
   const inner = (
     <>
       <span className="fb-who">
-        <Avatar name={r.name} />
+        {activity ? <span className="fb-num sm" aria-hidden="true">{activity.num}</span> : <Avatar name={r.name} />}
         <span>
-          <span className="fb-lbl">Submitted by</span>
-          <span className="fb-name">{r.name}</span>
+          <span className="fb-lbl">{activity ? `Unit ${activity.unit} · Activity ${activity.num}` : "Submitted by"}</span>
+          <span className="fb-name">{activity ? activity.title : r.name}</span>
           {r.late && <span className="fb-late">Late</span>}
         </span>
       </span>
       <span className="fb-who">
         {r.reviewers.length ? (
           <span>
-            <span className="fb-lbl">Feedback by</span>
+            <span className="fb-lbl">{r.reviewers.length > 1 ? "Peer reviewers" : "Peer reviewer"}</span>
             {r.reviewers.map((v, i) => (
               <span key={i} className={`fb-rev ${v.done ? "done" : "wait"}`} title={v.done ? "Feedback given" : "Feedback not given yet"}>
                 <StatusIcon s={v.done ? "completed" : "pending"} />
@@ -90,7 +91,7 @@ function Row({ r }: { r: BoardRow }) {
           </span>
         ) : (
           <span className="fb-nobody">
-            <span className="fb-lbl">Feedback by</span>
+            <span className="fb-lbl">Peer reviewer</span>
             {r.submitted ? "Not shared yet" : "—"}
           </span>
         )}
@@ -138,6 +139,48 @@ export default function FeedbackBoard({ tasks }: { tasks: BoardTask[] }) {
               <svg className="fb-chev" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M5 8l5 5 5-5" /></svg>
             </summary>
             {t.rows.map((r) => <Row key={r.studentId} r={r} />)}
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The same rows turned round: student by student, with every activity
+ * listed under each student. Closed by default so the whole class fits on
+ * screen; the summary line carries each student's counts.
+ */
+export function StudentBoard({ tasks }: { tasks: BoardTask[] }) {
+  const students = tasks[0]?.rows.map((r) => ({ id: r.studentId, name: r.name })) ?? [];
+  return (
+    <div className="fb-board">
+      {students.map((st) => {
+        const mine = tasks
+          .map((t, i) => ({ t, num: i + 1, r: t.rows.find((r) => r.studentId === st.id) }))
+          .filter((x): x is { t: BoardTask; num: number; r: BoardRow } => !!x.r);
+        const submitted = mine.filter((x) => x.r.submitted).length;
+        const late = mine.filter((x) => x.r.late).length;
+        const missing = mine.filter((x) => !x.r.submitted && x.r.overdue).length;
+        const toMark = mine.filter((x) => x.r.submitted && x.r.mark === null).length;
+        return (
+          <details key={st.id} className="fb-task">
+            <summary>
+              <Avatar name={st.name} />
+              <span className="fb-title">
+                {st.name}
+                <span className="fb-sub">{submitted} of {mine.length} activities submitted</span>
+              </span>
+              <span className="fb-counts">
+                {toMark > 0 && <span className="fb-cnt pending">{toMark} to mark</span>}
+                {late > 0 && <span className="fb-cnt missing">{late} late</span>}
+                {missing > 0 && <span className="fb-cnt missing">{missing} not submitted</span>}
+              </span>
+              <svg className="fb-chev" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M5 8l5 5 5-5" /></svg>
+            </summary>
+            {mine.map((x) => (
+              <Row key={x.t.id} r={x.r} activity={{ num: x.num, title: x.t.title, unit: x.t.unit }} />
+            ))}
           </details>
         );
       })}

@@ -3,9 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { browserClient } from "@/app/_lib/supabase-browser";
-
-/** Maximum number of classmates a recording can be shared with for peer review. */
-const MAX_REVIEWERS = 2;
+import { MAX_REVIEWERS } from "@/app/_lib/reviewers";
 
 /**
  * One tap shares a recording with a classmate; tapping again stops sharing.
@@ -48,7 +46,9 @@ export default function SharePanel({
       const { error: e } = await supabase
         .from("submission_shares")
         .insert({ submission_id: submissionId, shared_with: id });
-      if (e && !e.message.includes("duplicate")) {
+      if (e && e.message.includes("peer reviewers")) {
+        setError(`A recording can be shared with up to ${MAX_REVIEWERS} classmates. Stop sharing with one first.`);
+      } else if (e && !e.message.includes("duplicate")) {
         setError("That classmate could not be added. They may have left the class.");
       } else {
         setShared(new Set(shared).add(id));

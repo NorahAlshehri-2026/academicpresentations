@@ -1107,6 +1107,7 @@ div.fld { font-size: 13px; font-weight: 600; margin: 12px 0 5px; color: var(--in
 .fb-task > summary::-webkit-details-marker { display: none; }
 .fb-task > summary:hover { background: var(--tint); }
 .fb-num { display: flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; border-radius: 11px; background: var(--forest); color: #fff; font-weight: 700; }
+.fb-num.sm { width: 36px; height: 36px; border-radius: 10px; font-size: 14px; }
 .fb-title { flex: 1 1 200px; font-size: 16px; font-weight: 700; color: var(--text); }
 .fb-sub { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
 .fb-counts { display: flex; flex-wrap: wrap; gap: 6px; }
