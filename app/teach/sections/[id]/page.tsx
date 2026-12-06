@@ -12,7 +12,8 @@ import DeleteSection from "@/app/_components/DeleteSection";
 import { ClassTracker, Legend } from "@/app/_components/ProgressTracker";
 import DeadlinesPanel from "@/app/_components/DeadlinesPanel";
 import { loadDeadlines } from "@/app/_lib/due";
-import FeedbackBoard from "@/app/_components/FeedbackBoard";
+import SubmissionTracker from "@/app/_components/SubmissionTracker";
+import { MAX_REVIEWERS } from "@/app/_lib/reviewers";
 import RemindersSwitch from "@/app/_components/RemindersSwitch";
 
 /** The gradebook for one class: who has joined, what they have done, their marks. */
@@ -112,7 +113,9 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
       const asked = new Set<string>(shares.filter((x) => ids.has(x.submission_id)).map((x) => x.shared_with));
       const reviewers = Array.from(new Set([...asked, ...gave]))
         .map((id) => ({ name: nameOf[id] ?? "Former classmate", done: gave.has(id) }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+        // at most two peer reviewers are shown: those who have given feedback first
+        .sort((a, b) => Number(b.done) - Number(a.done) || a.name.localeCompare(b.name))
+        .slice(0, MAX_REVIEWERS);
       return {
         studentId: r.st.id,
         name: r.st.full_name,
@@ -173,14 +176,15 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
       {students.length > 0 && (
         <div className="card" id="feedback">
           <div className="spread">
-            <h3>Submissions and peer feedback</h3>
-            <span className="pill">All students · by assignment</span>
+            <h3>Submission tracker</h3>
+            <span className="pill">Per activity · per student</span>
           </div>
           <p className="tiny muted" style={{ marginTop: 4 }}>
-            Every student is listed under each assignment. Tap a row to listen and mark. <b>Completed</b>: the classmate
-            has given feedback. <b>Pending</b>: shared, still waiting. <b>Late</b>: recorded after the deadline.
+            Track the class activity by activity or student by student. Each row names the peer reviewer (up to{" "}
+            {MAX_REVIEWERS}). Tap a row to listen and mark. <b>Completed</b>: the reviewer has given feedback.{" "}
+            <b>Pending</b>: shared, still waiting. <b>Late</b>: recorded after the deadline.
           </p>
-          <FeedbackBoard tasks={board} />
+          <SubmissionTracker tasks={board} />
         </div>
       )}
 
