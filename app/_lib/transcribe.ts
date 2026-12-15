@@ -53,39 +53,65 @@ function getWorker() {
   return worker;
 }
 
-/** Decodes the recording and turns it into 16 kHz mono samples. */
+/** Decodes a recording with the given audio context. */
+async function decodeWith(ctx: AudioContext, blob: Blob): Promise<AudioBuffer> {
+  // a fresh copy each time: decoding takes ownership of the bytes it is given
+  const ab = await blob.arrayBuffer();
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    // the callback form is the one older Safari understands
+    const p = ctx.decodeAudioData(ab, resolve, reject);
+    if (p && typeof (p as any).catch === "function") (p as any).catch(reject);
+  });
+}
+
+/**
+ * Decodes the recording and turns it into 16 kHz mono samples. It asks the
+ * browser to decode straight to 16 kHz: better quality than resampling by
+ * hand, and a third of the memory, which matters for a long recording on a
+ * phone. Browsers that refuse get the earlier way: decode, then resample.
+ */
 async function toSamples(blob: Blob): Promise<Float32Array> {
   const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
-  const ctx: AudioContext = new Ctx();
+  let buf: AudioBuffer | null = null;
+
   try {
-    const buf = await new Promise<AudioBuffer>((resolve, reject) => {
-      blob.arrayBuffer().then((ab) => {
-        // the callback form is the one older Safari understands
-        const p = ctx.decodeAudioData(ab, resolve, reject);
-        if (p && typeof (p as any).catch === "function") (p as any).catch(reject);
-      }, reject);
-    });
-    // mix to mono
-    const len = buf.length;
-    const mono = new Float32Array(len);
-    for (let c = 0; c < buf.numberOfChannels; c++) {
-      const d = buf.getChannelData(c);
-      for (let i = 0; i < len; i++) mono[i] += d[i] / buf.numberOfChannels;
+    const ctx16: AudioContext = new Ctx({ sampleRate: RATE });
+    try {
+      buf = await decodeWith(ctx16, blob);
+    } finally {
+      try { await ctx16.close(); } catch {}
     }
-    if (buf.sampleRate === RATE) return mono;
-    // resample by linear interpolation
-    const ratio = buf.sampleRate / RATE;
-    const out = new Float32Array(Math.floor(len / ratio));
-    for (let i = 0; i < out.length; i++) {
-      const x = i * ratio;
-      const j = Math.floor(x);
-      const f = x - j;
-      out[i] = mono[j] * (1 - f) + (mono[j + 1] ?? mono[j]) * f;
-    }
-    return out;
-  } finally {
-    try { await ctx.close(); } catch {}
+  } catch {
+    buf = null;
   }
+
+  if (!buf) {
+    const ctx: AudioContext = new Ctx();
+    try {
+      buf = await decodeWith(ctx, blob);
+    } finally {
+      try { await ctx.close(); } catch {}
+    }
+  }
+
+  // mix to mono
+  const len = buf.length;
+  const mono = new Float32Array(len);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) mono[i] += d[i] / buf.numberOfChannels;
+  }
+  if (buf.sampleRate === RATE) return mono;
+  // resample by linear interpolation
+  const ratio = buf.sampleRate / RATE;
+  const out = new Float32Array(Math.floor(len / ratio));
+  for (let i = 0; i < out.length; i++) {
+    const x = i * ratio;
+    const j = Math.floor(x);
+    const f = x - j;
+    out[i] = mono[j] * (1 - f) + (mono[j + 1] ?? mono[j]) * f;
+  }
+  return out;
 }
 
 export type TranscribeStatus =
