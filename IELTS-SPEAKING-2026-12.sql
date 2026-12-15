@@ -13,9 +13,10 @@
 --      the AI coach's feedback and the teacher's pronunciation band.
 --      Nothing here touches the presentations course, its gradebook or
 --      its marks.
---   3. Opens a TEST class of the new course and puts the first
---      administrator in it, so the whole student path can be tried
---      before any student joins.
+--   3. Opens a test class of the new course, "IELTS-TEST", and puts the
+--      first administrator in it, so the whole student path can be
+--      tried before any student joins. (It has its own name so it cannot
+--      clash with the presentations course's TEST class.)
 --
 -- Recordings go in the existing private "recordings" bucket, in the
 -- class's own folder, so the rules already in place apply to them.
@@ -81,6 +82,16 @@ $$;
 revoke execute on function enrolled_in(uuid) from public, anon;
 grant  execute on function enrolled_in(uuid) to authenticated;
 
+-- whether a class belongs to the IELTS Speaking course
+create or replace function is_ielts_section(sec uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from sections s join courses c on c.id = s.course_id
+    where s.id = sec and c.slug = 'ielts-speaking')
+$$;
+revoke execute on function is_ielts_section(uuid) from public, anon;
+grant  execute on function is_ielts_section(uuid) to authenticated;
+
 create index if not exists ielts_attempts_student on ielts_attempts (student_id, created_at desc);
 create index if not exists ielts_attempts_section on ielts_attempts (section_id, created_at desc);
 
@@ -123,13 +134,14 @@ drop policy if exists ielts_read on ielts_attempts;
 create policy ielts_read on ielts_attempts for select to authenticated
   using (student_id = auth.uid() or teaches_section(section_id) or is_admin());
 
--- a student saves into a class they belong to, and only as themselves;
--- no feedback can be written this way
+-- a student saves into an IELTS class they belong to, and only as
+-- themselves; no feedback can be written this way
 drop policy if exists ielts_insert on ielts_attempts;
 create policy ielts_insert on ielts_attempts for insert to authenticated
   with check (
     student_id = auth.uid()
     and enrolled_in(section_id)
+    and is_ielts_section(section_id)
     and feedback is null and feedback_way is null and feedback_at is null
     and teacher_pron is null and teacher_comment is null);
 
@@ -144,17 +156,17 @@ create policy ielts_delete on ielts_attempts for delete to authenticated
   using (student_id = auth.uid() or is_admin());
 
 -- ---------------------------------------------------------------------
--- 3. A TEST CLASS, AND YOU IN IT
+-- 3. A TEST CLASS (IELTS-TEST), AND YOU IN IT
 -- ---------------------------------------------------------------------
 
 insert into sections (course_id, teacher_id, number, term)
-select c.id, p.id, 'TEST', 'Trial'
+select c.id, p.id, 'IELTS-TEST', 'Trial'
 from   courses c
 cross  join (select id from profiles where role = 'admin' order by created_at limit 1) p
 where  c.slug = 'ielts-speaking'
   and  not exists (
          select 1 from sections s
-         where s.course_id = c.id and s.number = 'TEST' and s.term = 'Trial');
+         where s.course_id = c.id and s.number = 'IELTS-TEST' and s.term = 'Trial');
 
 insert into enrolments (section_id, student_id)
 select s.id, p.id
@@ -162,7 +174,7 @@ from   sections s
 join   courses c on c.id = s.course_id
 cross  join (select id from profiles where role = 'admin' order by created_at limit 1) p
 where  c.slug = 'ielts-speaking'
-  and  s.number = 'TEST'
+  and  s.number = 'IELTS-TEST'
   and  not exists (
          select 1 from enrolments e
          where e.section_id = s.id and e.student_id = p.id);
@@ -173,10 +185,10 @@ commit;
 notify pgrst, 'reload schema';
 
 -- =====================================================================
--- Check: one row for the course, and the TEST class's join link.
+-- Check: one row for the course, and the test class's join link.
 -- =====================================================================
 
 select c.title, '/join/' || s.invite_code as test_class_join_link
 from   courses c
-left   join sections s on s.course_id = c.id and s.number = 'TEST'
+left   join sections s on s.course_id = c.id and s.number = 'IELTS-TEST'
 where  c.slug = 'ielts-speaking';

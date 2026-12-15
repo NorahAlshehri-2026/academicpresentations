@@ -1284,7 +1284,6 @@ a.fb-row:hover { background: var(--tint); }
    fluency blue, vocabulary violet, grammar amber, pronunciation rose.
    ───────────────────────────────────────────────────────────────────────── */
 .sitenav [data-tone="ielts"] { --tc: #c8f560; }
-.sitenav [data-tone="media"] { --tc: #ff9ec4; }
 
 .ielts-hero {
   display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; align-items: center;

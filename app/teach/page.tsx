@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentProfile, serverClient, homeFor } from "@/app/_lib/supabase";
 import ClassLink from "@/app/_components/ClassLink";
+import { IELTS_SLUG } from "@/app/_lib/ielts";
 
 export default async function TeacherDashboard() {
   const profile = await currentProfile();
@@ -12,7 +13,7 @@ export default async function TeacherDashboard() {
 
   const { data: sections } = await supabase
     .from("sections")
-    .select("id, number, term, invite_code, invites_open, courses(id, title)")
+    .select("id, number, term, invite_code, invites_open, courses(id, title, slug)")
     .eq("teacher_id", profile.id);
 
   const { data: totals } = await supabase
@@ -61,6 +62,7 @@ export default async function TeacherDashboard() {
       {sections?.map((s: any) => {
         const rows = totals?.filter((t: any) => t.section_id === s.id) ?? [];
         const members = enrolled?.filter((e: any) => e.section_id === s.id) ?? [];
+        const ielts = s.courses?.slug === IELTS_SLUG;
         return (
           <div className="card" key={s.id}>
             <div className="spread">
@@ -74,7 +76,7 @@ export default async function TeacherDashboard() {
               <span className="pill p-joined">
                 {members.length} joined
               </span>
-              <span className="pill p-marked">{rows.length} marked</span>
+              {!ielts && <span className="pill p-marked">{rows.length} marked</span>}
               <Link
                 className="btn sm act k-duplicate"
                 href={`/teach/sections/new?course=${s.courses?.id ?? ""}&term=${encodeURIComponent(s.term)}`}
@@ -82,11 +84,11 @@ export default async function TeacherDashboard() {
               >
                 Duplicate for another section
               </Link>
-              <Link className="btn sm act k-preview" href={`/learn/${s.courses?.id ?? ""}`}>
+              <Link className="btn sm act k-preview" href={ielts ? "/ielts" : `/learn/${s.courses?.id ?? ""}`}>
                 Student preview
               </Link>
               <Link className="btn sm act k-gradebook" href={`/teach/sections/${s.id}`}>
-                Open gradebook
+                {ielts ? "Open practice tracker" : "Open gradebook"}
               </Link>
             </div>
 

@@ -4,6 +4,7 @@ import { currentProfile, serverClient } from "@/app/_lib/supabase";
 import { unitMeta, MAX_ATTEMPTS } from "@/app/_lib/activities";
 import { mmss } from "@/app/_lib/format";
 import { PreviewBanner } from "@/app/_components/StudentPreview";
+import { IELTS_SLUG } from "@/app/_lib/ielts";
 
 const KIND_LABEL: Record<string, string> = {
   reading: "Read",
@@ -21,11 +22,13 @@ export default async function CoursePage({ params }: { params: { courseId: strin
 
   const { data: course } = await supabase
     .from("courses")
-    .select("id, title, summary")
+    .select("id, title, summary, slug")
     .eq("id", params.courseId)
     .single();
 
   if (!course) notFound();
+  // IELTS Speaking Practice has no units or lessons: it lives in the IELTS studio
+  if ((course as any).slug === IELTS_SLUG) redirect("/ielts");
 
   const { data: lessons } = await supabase
     .from("lessons")
