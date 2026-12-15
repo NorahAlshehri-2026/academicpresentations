@@ -82,6 +82,10 @@ export default function IeltsSession({ mode, seed, cardId, sectionId, studentId 
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [transcribing, setTranscribing] = useState("");
+  /** no sound was captured, or the recording stopped early */
+  const [audioWarn, setAudioWarn] = useState<string | null>(null);
+  /** the device could not write the script (for example, the one-time download failed) */
+  const [scriptFailed, setScriptFailed] = useState(false);
   const [playback, setPlayback] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -97,6 +101,8 @@ export default function IeltsSession({ mode, seed, cardId, sectionId, studentId 
   const recAccum = useRef(0);
   const recStartedAt = useRef(0);
   const apple = useRef(false);
+  /** set if the browser stops the recorder by itself before the practice ends */
+  const stoppedEarly = useRef(false);
 
   // live speech recognition (Chrome, Edge, Android)
   const live = useRef(false);
@@ -115,6 +121,8 @@ export default function IeltsSession({ mode, seed, cardId, sectionId, studentId 
   const segTexts = useRef<string[]>([]);
   const segRanges = useRef<[number, number][]>([]);
   const segSecs = useRef<number[]>([]);
+  /** the step of each answer shown in the script, in order */
+  const reachedRef = useRef<number[]>([]);
   const partSpoken = useRef<Record<number, number>>({ 1: 0, 2: 0, 3: 0 });
   const speakToken = useRef(0);
   const ticker = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -297,15 +305,21 @@ export default function IeltsSession({ mode, seed, cardId, sectionId, studentId 
     let mr: MediaRecorder;
     try { mr = new MediaRecorder(media, opts); } catch { mr = new MediaRecorder(media); }
     recorder.current = mr;
-    canPause.current = typeof mr.pause === "function" && typeof mr.resume === "function";
+    // Safari (Mac, iPad, iPhone) loses the whole recording when it is paused and resumed,
+    // so there it records straight through and each answer is cut out by its time.
+    canPause.current = !apple.current && typeof mr.pause === "function" && typeof mr.resume === "function";
     chunks.current = [];
+    stoppedEarly.current = false;
     mr.ondataavailable = (e) => { if (e.data?.size) chunks.current.push(e.data); };
+    mr.onstop = () => { if (!ended.current) stoppedEarly.current = true; };
 
     segTexts.current = [];
     segRanges.current = [];
     segSecs.current = [];
     partSpoken.current = { 1: 0, 2: 0, 3: 0 };
     setupSpeech();
+    setAudioWarn(null);
+    setScriptFailed(false);
 
     setPhase("countin");
     for (let i = 3; i > 0; i--) {
@@ -410,20 +424,32 @@ export default function IeltsSession({ mode, seed, cardId, sectionId, studentId 
 
     const mr = recorder.current;
     let b: Blob | null = null;
-    if (mr && mrStarted.current && mr.state !== "inactive") {
-      b = await new Promise<Blob>((resolve) => {
-        mr.onstop = () => resolve(new Blob(chunks.current, { type: mr.mimeType || chunks.current[0]?.type || "audio/webm" }));
-        try { if (mr.state === "paused") mr.resume(); } catch {}
-        mr.stop();
-      });
+    if (mr && mrStarted.current) {
+      if (mr.state !== "inactive") {
+        await new Promise<void>((resolve) => {
+          mr.onstop = () => resolve();
+          try { if (mr.state === "paused") mr.resume(); } catch {}
+          try { mr.stop(); } catch { resolve(); }
+          // never hang here, whatever the browser does
+          setTimeout(resolve, 4000);
+        });
+      }
+      // a moment for the last piece of sound to arrive
+      await new Promise((r) => setTimeout(r, 60));
+      // even if the browser stopped the recorder early, keep what it did capture
+      if (chunks.current.length) {
+        b = new Blob(chunks.current, { type: mr.mimeType || chunks.current[0]?.type || "audio/webm" });
+      }
     }
     try { stream.current?.getTracks().forEach((t) => t.stop()); } catch {}
     if (!alive.current) return;
-    blob.current = b;
-    if (b) setPlayback(URL.createObjectURL(b));
+    const hasSound = !!b && b.size >= 1000;
+    blob.current = hasSound ? b : null;
+    if (hasSound && b) setPlayback(URL.createObjectURL(b));
 
     // only the questions that were reached
     const reached = answerSteps.filter((i) => segRanges.current[segOf[i]]);
+    reachedRef.current = reached;
     const first: Item[] = reached.map((i) => {
       const st = steps[i] as Extract<Step, { kind: "ask" | "talk" }>;
       const card: CueCard | null = st.kind === "talk" ? st.card : null;
@@ -439,42 +465,86 @@ export default function IeltsSession({ mode, seed, cardId, sectionId, studentId 
     setItems(first);
     setPhase("review");
 
+    if (reached.length && !hasSound) {
+      setAudioWarn(
+        "No sound was recorded, so there is no recording to save and the script cannot be written from it. " +
+          "Check that this site may use the microphone and that no other app is using it, then start again. " +
+          "You can still type roughly what you said in each box."
+      );
+      return;
+    }
+    if (stoppedEarly.current) {
+      setAudioWarn(
+        "The recording stopped before the end (the device took over the microphone), so the last answers may be " +
+          "missing from the script. Type them in, or start again."
+      );
+    }
+
     // Safari, iPad, iPhone, Firefox: write the script on the device now, answer by answer.
-    // In Chrome the same is done for any answer live recognition missed (a dropped
-    // connection, a long silence), so no answer is left empty for the coach.
-    const need = first.map((it, k) => k).filter((k) => !first[k].answer.trim() && first[k].seconds >= 2);
-    if (b && need.length) {
-      setTranscribing("Writing your script…");
-      try {
-        const got = await transcribeRangesOnDevice(
-          b,
-          need.map((k) => segRanges.current[segOf[reached[k]]]),
-          (s) => {
-            if (!alive.current) return;
-            setTranscribing(
-              s.stage === "download"
-                ? `Getting the transcriber ready (first time only, use Wi-Fi) · ${s.percent}%`
-                : `Writing your script · answer ${s.index + 1} of ${s.of}`
-            );
-          }
-        );
-        if (alive.current) {
-          const texts: Record<number, string> = {};
-          need.forEach((k, j) => (texts[k] = got[j] ?? ""));
-          // keep anything the student typed while waiting
-          setItems((cur) => cur.map((it, k) => (it.answer.trim() || !(k in texts) ? it : { ...it, answer: texts[k] })));
+    // In Chrome, where the script is written live, the same is done for any answer that
+    // live recognition missed or caught only partly, so no answer is left thin for the coach.
+    if (b) await writeScript(b, first);
+  }
+
+  /** An answer whose script is missing, or too short for how long the student spoke. */
+  function thin(it: Item) {
+    if (it.seconds < 2) return false;
+    const w = wordCount(it.answer);
+    if (!w) return true;
+    return it.seconds >= 6 && w / it.seconds < 0.6;
+  }
+
+  /** Writes the script from the recording on this device, for the answers that need it. */
+  async function writeScript(b: Blob, list: Item[]) {
+    const need = list.map((_, k) => k).filter((k) => thin(list[k]));
+    if (!need.length) return;
+    const before = need.map((k) => list[k].answer);
+    // a straight-through recording also holds the examiner's questions: take a little
+    // either side of each answer so no first or last word is cut off
+    const pad: [number, number] = canPause.current ? [0, 0] : [0.25, 0.6];
+    setScriptFailed(false);
+    setTranscribing("Writing your script…");
+    try {
+      const got = await transcribeRangesOnDevice(
+        b,
+        need.map((k) => {
+          const [a, z] = segRanges.current[segOf[reachedRef.current[k]]];
+          return [Math.max(0, a - pad[0]), z + pad[1]] as [number, number];
+        }),
+        (s) => {
+          if (!alive.current) return;
+          setTranscribing(
+            s.stage === "download"
+              ? `Getting the transcriber ready (first time only, use Wi-Fi) · ${s.percent}%`
+              : `Writing your script · answer ${s.index + 1} of ${s.of}`
+          );
         }
-      } catch {
-        if (alive.current) setError("Your script could not be written automatically on this device. Type roughly what you said in each box before saving.");
-      } finally {
-        if (alive.current) setTranscribing("");
-      }
+      );
+      if (!alive.current) return;
+      setItems((cur) =>
+        cur.map((it, k) => {
+          const j = need.indexOf(k);
+          if (j < 0) return it;
+          // the student has typed in this box meanwhile: keep their text
+          if (it.answer !== before[j]) return it;
+          const heard = (got[j] ?? "").trim();
+          return wordCount(heard) > wordCount(it.answer) ? { ...it, answer: heard } : it;
+        })
+      );
+    } catch {
+      if (alive.current) setScriptFailed(true);
+    } finally {
+      if (alive.current) setTranscribing("");
     }
   }
 
   async function save() {
     if (!sectionId) return;
     if (!items.length) { setError("Nothing was recorded yet."); return; }
+    if (!blob.current && items.every((it) => !it.answer.trim())) {
+      setError("There is nothing to save yet: no sound was recorded and every answer is empty. Start again, or type what you said.");
+      return;
+    }
     setSaving(true);
     setError(null);
     const supabase = browserClient();
@@ -713,6 +783,20 @@ export default function IeltsSession({ mode, seed, cardId, sectionId, studentId 
         {playback && <div style={{ marginTop: 12 }}><MediaPlayer src={playback} /></div>}
         {transcribing && (
           <p className="small muted" style={{ marginTop: 10 }}><span className="dot" /> {transcribing}</p>
+        )}
+        {audioWarn && <div className="err" style={{ marginTop: 12 }}>{audioWarn}</div>}
+        {scriptFailed && !transcribing && (
+          <div className="err" style={{ marginTop: 12 }}>
+            Your script could not be written on this device. The first time, it downloads a transcriber of about
+            75 MB, so use Wi-Fi.{" "}
+            {blob.current && (
+              <button className="btn sm" style={{ marginLeft: 6 }} onClick={() => blob.current && void writeScript(blob.current, items)}>
+                ↻ Try again
+              </button>
+            )}
+            <br />
+            Or type roughly what you said in each box.
+          </div>
         )}
         <div className="note" style={{ marginTop: 12 }}>
           Check each answer. Fix only words the machine misheard; do not rewrite what you said, or the coach will judge
