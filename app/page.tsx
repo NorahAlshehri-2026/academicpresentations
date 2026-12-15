@@ -10,6 +10,8 @@ import { activityStars, earnedBadges, computeXp, currentLevel, ALL_BADGES, type 
 import { courseGrade } from "@/app/_lib/scores";
 import LevelBar from "@/app/_components/LevelBar";
 import ClassLeaderboard, { type LeaderEntry } from "@/app/_components/ClassLeaderboard";
+import { redirect } from "next/navigation";
+import { courseMix } from "@/app/_lib/ielts-server";
 
 type Tile = { href: string; icon: string; colour: string; title: string; text: string };
 
@@ -191,14 +193,20 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
         />
         <p className="small center" style={{ marginTop: 14 }}>
           <Link href="/?preview=student">See the student Home page (student preview)</Link>
+          {" · "}
+          <Link href="/ielts">IELTS Speaking Studio</Link>
         </p>
       </>
     );
   }
 
   // ---------------------------------------------------------------- students
+  // a student whose only class is IELTS Speaking starts in the IELTS studio
+  const mix = await courseMix(profile.id);
+  if (mix.ieltsOnly) redirect("/ielts");
+
   const supabase = serverClient();
-  const [{ data: subs }, { data: shared }, { data: enrol }, { course, lessons }, deadlines] = await Promise.all([
+  const [{ data: subs }, { data: shared }, { data: enrolRow }, { course, lessons }, deadlines] = await Promise.all([
     supabase.from("submissions").select("lesson_id").eq("student_id", profile.id),
     supabase
       .from("submission_shares")
@@ -214,6 +222,11 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
     loadCourse(),
     studentDue(supabase, profile.id),
   ]);
+
+  // a student in both courses: this page is about their presentations class, not the IELTS one
+  const enrol = mix.other
+    ? { section_id: mix.other.section_id, section: { number: mix.other.number, term: mix.other.term } }
+    : enrolRow;
 
   const subsArr = ((subs ?? []) as any[]);
   const attempted = new Set(subsArr.map((s) => s.lesson_id));
@@ -432,6 +445,13 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
           label="View my progress"
           icon="chart"
         />
+      )}
+
+      {mix.hasIelts && (
+        <Link className="nextstep notice" href="/ielts">
+          <h3>IELTS Speaking Studio</h3>
+          <p>Timed IELTS practice with an AI coach aimed at band 8 and 9. A quick drill takes three minutes.</p>
+        </Link>
       )}
     </>
   );

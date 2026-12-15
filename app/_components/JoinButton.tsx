@@ -8,10 +8,13 @@ export default function JoinButton({
   sectionId,
   studentId,
   courseId,
+  next = "/activities",
 }: {
   sectionId: string;
   studentId: string;
   courseId: string;
+  /** where to go once joined */
+  next?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -34,7 +37,7 @@ export default function JoinButton({
       );
       return;
     }
-    router.push(`/activities`);
+    router.push(next);
     router.refresh();
   }
 

@@ -92,12 +92,14 @@ export type TranscribeStatus =
   | { stage: "download"; percent: number }
   | { stage: "working" };
 
-/** Turns a recording into text on this device. Rejects if the browser cannot do it. */
-export async function transcribeOnDevice(blob: Blob, onStatus?: (s: TranscribeStatus) => void): Promise<string> {
+function canTranscribe() {
   if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") {
     throw new Error("This browser cannot transcribe on the device.");
   }
-  const audio = await toSamples(blob);
+}
+
+/** Sends 16 kHz samples to the worker and waits for the text. */
+function runAsr(audio: Float32Array, onStatus?: (s: TranscribeStatus) => void): Promise<string> {
   const w = getWorker();
   return new Promise<string>((resolve, reject) => {
     w.onmessage = (e: MessageEvent) => {
@@ -122,4 +124,36 @@ export async function transcribeOnDevice(blob: Blob, onStatus?: (s: TranscribeSt
     };
     w.postMessage({ audio }, [audio.buffer]);
   });
+}
+
+/** Turns a recording into text on this device. Rejects if the browser cannot do it. */
+export async function transcribeOnDevice(blob: Blob, onStatus?: (s: TranscribeStatus) => void): Promise<string> {
+  canTranscribe();
+  const audio = await toSamples(blob);
+  return runAsr(audio, onStatus);
+}
+
+/**
+ * Transcribes stretches of one recording separately — one per answer, so
+ * each question keeps its own answer. `ranges` are [start, end] in seconds
+ * of the recording. Stretches shorter than half a second come back empty.
+ */
+export async function transcribeRangesOnDevice(
+  blob: Blob,
+  ranges: [number, number][],
+  onStatus?: (s: TranscribeStatus & { index: number; of: number }) => void
+): Promise<string[]> {
+  canTranscribe();
+  const audio = await toSamples(blob);
+  const out: string[] = [];
+  for (let i = 0; i < ranges.length; i++) {
+    const [a, b] = ranges[i];
+    const from = Math.max(0, Math.floor(a * RATE));
+    const to = Math.min(audio.length, Math.ceil(b * RATE));
+    if (to - from < RATE / 2) { out.push(""); continue; }
+    // a copy, because the worker takes ownership of what it is sent
+    const slice = audio.slice(from, to);
+    out.push(await runAsr(slice, (s) => onStatus?.({ ...s, index: i, of: ranges.length })));
+  }
+  return out;
 }
