@@ -12,7 +12,7 @@ import { TermsAgree } from "./TermsText";
  * this then signs them in with the password they just chose, so they land in
  * the course rather than on a sign-in page.
  */
-export default function JoinSignup({ code }: { code: string }) {
+export default function JoinSignup({ code, next = "/activities" }: { code: string; next?: string }) {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -58,11 +58,11 @@ export default function JoinSignup({ code }: { code: string }) {
     const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
 
     if (signInError) {
-      router.push(`/login?next=/activities`);
+      router.push(`/login?next=${encodeURIComponent(next)}`);
       return;
     }
 
-    router.push(`/activities`);
+    router.push(next);
     router.refresh();
   }
 

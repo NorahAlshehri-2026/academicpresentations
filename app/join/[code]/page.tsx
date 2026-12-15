@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IELTS_SLUG } from "@/app/_lib/ielts";
 import { redirect } from "next/navigation";
 import { currentProfile, serverClient, adminClient } from "@/app/_lib/supabase";
 import JoinButton from "@/app/_components/JoinButton";
@@ -26,7 +27,7 @@ export default async function JoinPage({ params }: { params: { code: string } })
     term: string;
     invites_open: boolean;
     course_id: string;
-    courses: { id: string; title: string; summary: string | null } | null;
+    courses: { id: string; title: string; summary: string | null; slug?: string | null } | null;
   };
 
   let section: Section | null = null;
@@ -36,7 +37,7 @@ export default async function JoinPage({ params }: { params: { code: string } })
     const supabase = serverClient();
     const { data } = await supabase
       .from("sections")
-      .select("id, number, term, invites_open, course_id, courses(id, title, summary)")
+      .select("id, number, term, invites_open, course_id, courses(id, title, summary, slug)")
       .eq("invite_code", code)
       .maybeSingle();
     section = (data as any) ?? null;
@@ -44,7 +45,7 @@ export default async function JoinPage({ params }: { params: { code: string } })
     try {
       const { data, error } = await adminClient()
         .from("sections")
-        .select("id, number, term, invites_open, course_id, courses(id, title, summary)")
+        .select("id, number, term, invites_open, course_id, courses(id, title, summary, slug)")
         .eq("invite_code", code)
         .maybeSingle();
       if (error) throw error;
@@ -78,6 +79,8 @@ export default async function JoinPage({ params }: { params: { code: string } })
   }
 
   const course = section.courses;
+  // where a student lands after joining: the IELTS studio, or the presentation activities
+  const after = course?.slug === IELTS_SLUG ? "/ielts" : "/activities";
 
   if (!section.invites_open) {
     return (
@@ -100,7 +103,7 @@ export default async function JoinPage({ params }: { params: { code: string } })
       .eq("student_id", profile.id)
       .maybeSingle();
 
-    if (already) redirect(`/activities`);
+    if (already) redirect(after);
 
     return (
       <div className="card" style={card}>
@@ -117,6 +120,7 @@ export default async function JoinPage({ params }: { params: { code: string } })
           sectionId={section.id}
           studentId={profile.id}
           courseId={section.course_id}
+          next={after}
         />
       </div>
     );
@@ -137,7 +141,7 @@ export default async function JoinPage({ params }: { params: { code: string } })
         course.
       </div>
 
-      <JoinSignup code={code} />
+      <JoinSignup code={code} next={after} />
 
       <p className="tiny muted center" style={{ marginTop: 10 }}>
         <Link href="/courses">See what the course covers first</Link>

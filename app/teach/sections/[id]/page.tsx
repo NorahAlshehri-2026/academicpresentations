@@ -15,6 +15,8 @@ import { loadDeadlines } from "@/app/_lib/due";
 import SubmissionTracker from "@/app/_components/SubmissionTracker";
 import { MAX_REVIEWERS } from "@/app/_lib/reviewers";
 import RemindersSwitch from "@/app/_components/RemindersSwitch";
+import IeltsClassView from "@/app/_components/IeltsClassView";
+import { IELTS_SLUG } from "@/app/_lib/ielts";
 
 /** The gradebook for one class: who has joined, what they have done, their marks. */
 export default async function Gradebook({ params }: { params: { id: string } }) {
@@ -26,7 +28,7 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
 
   const { data: section } = await supabase
     .from("sections")
-    .select("id, number, term, invite_code, invites_open, teacher_id, course_id, courses(id, title), teacher:profiles!sections_teacher_id_fkey(full_name)")
+    .select("id, number, term, invite_code, invites_open, teacher_id, course_id, courses(id, title, slug), teacher:profiles!sections_teacher_id_fkey(full_name)")
     .eq("id", params.id)
     .maybeSingle();
 
@@ -34,6 +36,11 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
   const sec = section as any;
   const own = sec.teacher_id === profile.id;
   const isAdmin = profile.role === "admin";
+
+  // an IELTS Speaking class has its own page: practice and band estimates, not the presentations gradebook
+  if (sec.courses?.slug === IELTS_SLUG) {
+    return <IeltsClassView sec={sec} own={own} isAdmin={isAdmin} viewerName={profile.full_name} />;
+  }
 
   const [{ data: enrolled }, { data: tasks }, { data: subs }, { data: marks }] = await Promise.all([
     supabase

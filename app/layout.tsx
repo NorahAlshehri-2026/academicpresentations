@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { currentProfile, serverClient } from "@/app/_lib/supabase";
 import SiteNav from "@/app/_components/SiteNav";
+import { courseMix } from "@/app/_lib/ielts-server";
 
 /**
  * Every page reads the database, and what it reads changes as you teach:
@@ -23,11 +24,19 @@ const ROLE_LABEL = { student: "Student", teacher: "Teacher", admin: "Administrat
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   let profile = null;
   let isOwner = false;
+  // which header tabs a student sees: the presentations course, IELTS Speaking, or both
+  let ielts: "none" | "also" | "only" = "none";
   try {
     profile = await currentProfile();
     if (profile?.role === "admin") {
       const { data } = await serverClient().rpc("is_owner");
       isOwner = data === true;
+    }
+    if (profile?.role === "student") {
+      const mix = await courseMix(profile.id);
+      ielts = mix.ieltsOnly ? "only" : mix.hasIelts ? "also" : "none";
+    } else if (profile) {
+      ielts = "also";
     }
   } catch {
     // Supabase not configured yet — the public pages still render
@@ -49,7 +58,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </i>
               </span>
             </Link>
-            <SiteNav role={profile?.role ?? null} isOwner={isOwner} />
+            <SiteNav role={profile?.role ?? null} isOwner={isOwner} ielts={ielts} />
           </div>
         </header>
         <main>
