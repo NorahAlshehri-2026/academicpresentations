@@ -8,6 +8,7 @@ import IeltsCoach from "@/app/_components/IeltsCoach";
 import IeltsFeedbackView, { BandRow } from "@/app/_components/IeltsFeedbackView";
 import IeltsTeacherReview from "@/app/_components/IeltsTeacherReview";
 import IeltsDelete from "@/app/_components/IeltsDelete";
+import { fmtDue } from "@/app/_lib/due";
 
 export const metadata = { title: "IELTS Speaking feedback" };
 
@@ -44,6 +45,11 @@ export default async function IeltsAttempt({ params, searchParams }: { params: {
   const pace = paceOf(items);
   const auto = process.env.AI_FEEDBACK_AUTO === "on" && !!process.env.ANTHROPIC_API_KEY;
 
+  // the teacher's task this practice was for, if any (IELTS-TASKS-2026-12.sql)
+  const { data: link } = await supabase.from("ielts_attempts").select("task:ielts_tasks(title, due_at)").eq("id", a.id).maybeSingle();
+  const task = (link as any)?.task ?? null;
+  const late = task ? new Date(a.created_at).getTime() > new Date(task.due_at).getTime() : false;
+
   const { data: url } = a.file_path
     ? await supabase.storage.from("recordings").createSignedUrl(a.file_path, 3600)
     : { data: null };
@@ -66,6 +72,12 @@ export default async function IeltsAttempt({ params, searchParams }: { params: {
           {!own && <><b>{a.owner?.full_name ?? "Student"}</b> · Section {a.section?.number} · </>}
           {a.topic}
         </div>
+        {task && (
+          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <span className="pill">Task: {task.title}</span>
+            <span className={`due-pill ${late ? "overdue" : "past"}`}>{late ? "Late" : "On time"} · due {fmtDue(task.due_at)}</span>
+          </div>
+        )}
         <div className="ielts-stats">
           <div><b>{mmss(pace.secs)}</b><span>speaking time</span></div>
           <div><b>{pace.words}</b><span>words</span></div>

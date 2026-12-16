@@ -2,10 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentProfile, serverClient } from "@/app/_lib/supabase";
 import { courseMix } from "@/app/_lib/ielts-server";
-import { BAND_LADDER, CRITERIA, CUE_CARDS, MODE_LABEL, attemptBands, fmtBand, type Mode } from "@/app/_lib/ielts";
+import { BAND_LADDER, CRITERIA, CUE_CARDS, MODE_LABEL, MODE_TIME, attemptBands, fmtBand, type Mode } from "@/app/_lib/ielts";
 import { fmtDate, mmss, firstName } from "@/app/_lib/format";
 import { BandRow } from "@/app/_components/IeltsFeedbackView";
 import { PreviewBanner } from "@/app/_components/StudentPreview";
+import { STATUS_LABEL, loadIeltsTasks, taskHref, taskStatus } from "@/app/_lib/ielts-tasks";
+import { dueState, fmtDue, relDue } from "@/app/_lib/due";
 
 export const metadata = { title: "IELTS Speaking Studio" };
 
@@ -37,6 +39,23 @@ export default async function IeltsHome() {
   const latest = coached[0] ?? null;
   const minutes = Math.round(attempts.reduce((s, a) => s + (a.duration_seconds ?? 0), 0) / 60);
 
+  // mock tasks set by the teacher for this student's IELTS class
+  const { rows: tasks } = mix.ielts ? await loadIeltsTasks(supabase, [mix.ielts.section_id]) : { rows: [] };
+  const { data: doneRows } = tasks.length
+    ? await supabase
+        .from("ielts_attempts")
+        .select("id, task_id, created_at")
+        .eq("student_id", profile.id)
+        .in("task_id", tasks.map((t) => t.id))
+        .order("created_at", { ascending: true })
+    : { data: [] as any[] };
+  const taskList = tasks.map((t) => {
+    const mine = ((doneRows ?? []) as any[]).filter((a) => a.task_id === t.id);
+    return { t, status: taskStatus(t.due_at, mine[0]?.created_at ?? null), latest: mine[mine.length - 1]?.id ?? null };
+  });
+  // still to do first (soonest deadline first), then done
+  taskList.sort((a, b) => Number(!!a.latest) - Number(!!b.latest) || a.t.due_at.localeCompare(b.t.due_at));
+
   const startHref = (mode: Mode) => `/ielts/practice?mode=${mode}`;
 
   return (
@@ -63,6 +82,38 @@ export default async function IeltsHome() {
         <div className="note" style={{ marginBottom: 12 }}>
           You are not in an IELTS class yet, so you can try everything but nothing is saved. Ask your teacher for the
           IELTS class link.
+        </div>
+      )}
+
+      {taskList.length > 0 && (
+        <div className="card">
+          <div className="spread">
+            <h3>Tasks from your teacher</h3>
+            <a className="btn sm act k-calendar" href={`/calendar?section=${mix.ielts!.section_id}`}>⬇ Add all to my calendar</a>
+          </div>
+          <p className="tiny muted" style={{ marginTop: 2 }}>
+            Timed like the real test. Do each one in one go before its deadline; after it, it still counts but is marked Late.
+          </p>
+          {taskList.map(({ t, status, latest }) => {
+            const state = dueState(t.due_at);
+            return (
+              <div className="itask-student" key={t.id}>
+                <span className="t">
+                  <b>{t.title}</b> <span className="tiny muted">· {MODE_LABEL[t.mode]} · {MODE_TIME[t.mode]}</span>
+                  {t.note && <><br /><span className="small">{t.note}</span></>}
+                </span>
+                <span className={`due-pill ${latest ? "past" : state === "past" ? "overdue" : state}`}>
+                  {latest ? STATUS_LABEL[status] : `Due ${fmtDue(t.due_at)} · ${relDue(t.due_at)}`}
+                </span>
+                {latest ? (
+                  <Link className="btn sm ghost" href={`/ielts/attempts/${latest}`}>See feedback</Link>
+                ) : (
+                  <Link className="btn sm" href={taskHref(t)}>Start</Link>
+                )}
+                <a className="tiny" href={`/calendar?task=${t.id}`} title="Add to my calendar">📅</a>
+              </div>
+            );
+          })}
         </div>
       )}
 
