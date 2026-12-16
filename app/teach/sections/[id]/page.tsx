@@ -8,6 +8,7 @@ import { Radar, RADAR_LABELS } from "@/app/_components/Charts";
 import ClassLink from "@/app/_components/ClassLink";
 import AddStudent from "@/app/_components/AddStudent";
 import RemoveStudent from "@/app/_components/RemoveStudent";
+import ResetLinkButton from "@/app/_components/ResetLinkButton";
 import DeleteSection from "@/app/_components/DeleteSection";
 import { ClassTracker, Legend } from "@/app/_components/ProgressTracker";
 import DeadlinesPanel from "@/app/_components/DeadlinesPanel";
@@ -221,7 +222,7 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
                       <td>{r.mean ?? "—"}</td>
                       <td><b>{r.grade.marked ? r.grade.total : "—"}</b></td>
                       <td>{fmtDate(r.last)}</td>
-                      <td><RemoveStudent sectionId={sec.id} studentId={r.st.id} /></td>
+                      <td><span className="row" style={{ gap: 6, flexWrap: "nowrap" }}><ResetLinkButton sectionId={sec.id} studentId={r.st.id} /><RemoveStudent sectionId={sec.id} studentId={r.st.id} /></span></td>
                     </tr>
                   ))}
                 </tbody>

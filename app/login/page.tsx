@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { browserClient } from "@/app/_lib/supabase-browser";
 
 function LoginForm() {
@@ -23,7 +24,7 @@ function LoginForm() {
     if (error) {
       setError(
         error.message === "Invalid login credentials"
-          ? "That email and password do not match an account."
+          ? "That email and password do not match an account. Forgot your password? Use the link below."
           : error.message
       );
       setBusy(false);
@@ -69,6 +70,10 @@ function LoginForm() {
           <button className="btn block" style={{ marginTop: 16 }} disabled={busy}>
             {busy ? "Signing in…" : "Sign in"}
           </button>
+
+          <p className="small center" style={{ marginTop: 12 }}>
+            <Link href="/forgot">Forgot your password?</Link>
+          </p>
         </form>
       </div>
     </div>

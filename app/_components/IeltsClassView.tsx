@@ -5,6 +5,7 @@ import { fmtDate, mmss } from "@/app/_lib/format";
 import ClassLink from "./ClassLink";
 import AddStudent from "./AddStudent";
 import RemoveStudent from "./RemoveStudent";
+import ResetLinkButton from "./ResetLinkButton";
 import DeleteSection from "./DeleteSection";
 
 /**
@@ -146,7 +147,7 @@ export default async function IeltsClassView({
                     <td>{fmtBand(r.trend)}</td>
                     <td>{r.needsPron || "—"}</td>
                     <td>{fmtDate(r.last)}</td>
-                    <td><RemoveStudent sectionId={sec.id} studentId={r.st.id} /></td>
+                    <td><span className="row" style={{ gap: 6, flexWrap: "nowrap" }}><ResetLinkButton sectionId={sec.id} studentId={r.st.id} /><RemoveStudent sectionId={sec.id} studentId={r.st.id} /></span></td>
                   </tr>
                 ))}
               </tbody>

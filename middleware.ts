@@ -49,7 +49,7 @@ export async function middleware(request: NextRequest) {
   // nothing of the course until they do. These pages stay open so they can
   // read the terms, sign in or out, and finish joining a class. Teachers and
   // administrators are not asked.
-  const openWithoutTerms = ["/agreement", "/guide", "/login", "/auth", "/join", "/welcome", "/invite", "/api", "/calendar"];
+  const openWithoutTerms = ["/agreement", "/guide", "/login", "/forgot", "/reset", "/auth", "/join", "/welcome", "/invite", "/api", "/calendar"];
   if (
     user &&
     !hasAcceptedTerms(user.app_metadata) &&
