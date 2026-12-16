@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { currentProfile, serverClient } from "@/app/_lib/supabase";
 import { buildIcs, fmtDue, loadDeadlines, type CalEvent } from "@/app/_lib/due";
+import { loadIeltsTasks, taskHref } from "@/app/_lib/ielts-tasks";
+import { MODE_LABEL } from "@/app/_lib/ielts";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +12,11 @@ export const dynamic = "force-dynamic";
  *
  *   /calendar?section=<id>               every deadline of one class
  *   /calendar?section=<id>&lesson=<id>   one deadline
+ *   /calendar?task=<id>                  one IELTS mock task
  *   /calendar                            all deadlines of the classes I am in
+ *
+ * IELTS Speaking mock tasks (IELTS-TASKS-2026-12.sql) are included with the
+ * activity deadlines of the same classes.
  *
  * What a person can download is decided by the database policies: a class's
  * teacher, administrators and the class's own students.
@@ -22,10 +28,14 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const sectionParam = url.searchParams.get("section");
   const lessonParam = url.searchParams.get("lesson");
+  const taskParam = url.searchParams.get("task");
   const supabase = serverClient();
 
   let sectionIds: string[];
-  if (sectionParam) {
+  if (taskParam) {
+    const { data: t } = await supabase.from("ielts_tasks").select("section_id").eq("id", taskParam).maybeSingle();
+    sectionIds = t ? [(t as any).section_id] : [];
+  } else if (sectionParam) {
     sectionIds = [sectionParam];
   } else {
     const { data: enr } = await supabase
@@ -36,9 +46,14 @@ export async function GET(request: Request) {
     sectionIds = ((enr ?? []) as any[]).map((e) => e.section_id);
   }
 
-  const { rows, missing } = await loadDeadlines(supabase, sectionIds);
-  if (missing) return NextResponse.json({ error: "Deadlines are not switched on yet." }, { status: 503 });
-  const wanted = rows.filter((r) => !lessonParam || r.lesson_id === lessonParam);
+  const [{ rows, missing }, tasks] = await Promise.all([
+    loadDeadlines(supabase, sectionIds),
+    loadIeltsTasks(supabase, sectionIds),
+  ]);
+  if (missing && tasks.missing) return NextResponse.json({ error: "Deadlines are not switched on yet." }, { status: 503 });
+  // one IELTS task, one activity, or everything
+  const wanted = taskParam ? [] : rows.filter((r) => !lessonParam || r.lesson_id === lessonParam);
+  const wantedTasks = lessonParam ? [] : tasks.rows.filter((t) => !taskParam || t.id === taskParam);
 
   const [{ data: sections }, { data: lessons }] = await Promise.all([
     sectionIds.length
@@ -72,13 +87,30 @@ export async function GET(request: Request) {
     })
     .filter(Boolean) as CalEvent[];
 
+  for (const t of wantedTasks) {
+    const sec = ((sections ?? []) as any[]).find((s) => s.id === t.section_id);
+    const link = `${origin}${taskHref(t)}`;
+    events.push({
+      uid: `ielts-task-${t.id}@academicpresentations`,
+      due: new Date(t.due_at),
+      title: `Due: ${t.title}`,
+      description:
+        `${sec?.courses?.title ?? "IELTS Speaking Practice"}${sec ? ` · Section ${sec.number}` : ""}\n` +
+        `IELTS Speaking task: ${MODE_LABEL[t.mode]}\n` +
+        `Deadline: ${fmtDue(t.due_at)} (Riyadh time)\n` +
+        (t.note ? `Note from your teacher: ${t.note}\n` : "") +
+        `Start the task: ${link}`,
+      url: link,
+    });
+  }
+
   events.sort((a, b) => a.due.getTime() - b.due.getTime());
 
   const one = ((sections ?? []) as any[]).length === 1 ? (sections as any[])[0] : null;
   const calName = one
     ? `${one.courses?.title ?? "Academic Presentations"} · Section ${one.number} deadlines`
     : "Academic Presentations deadlines";
-  const filename = (lessonParam && events[0] ? events[0].title.replace(/^Due: /, "Deadline - ") : calName)
+  const filename = ((lessonParam || taskParam) && events[0] ? events[0].title.replace(/^Due: /, "Deadline - ") : calName)
     .replace(/[^\w\- ]+/g, "")
     .trim()
     .replace(/\s+/g, " ");

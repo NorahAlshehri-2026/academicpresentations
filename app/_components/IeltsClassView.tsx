@@ -6,6 +6,8 @@ import ClassLink from "./ClassLink";
 import AddStudent from "./AddStudent";
 import RemoveStudent from "./RemoveStudent";
 import DeleteSection from "./DeleteSection";
+import IeltsTasksPanel, { type TaskRow } from "./IeltsTasksPanel";
+import { loadIeltsTasks, taskStatus } from "@/app/_lib/ielts-tasks";
 
 /**
  * The class page for an IELTS Speaking class. Practice here is not marked
@@ -62,6 +64,33 @@ export default async function IeltsClassView({
       last: mine[0]?.created_at ?? null,
     };
   });
+  // assigned mock tasks with deadlines (IELTS-TASKS-2026-12.sql)
+  const { rows: tasks, missing: tasksMissing } = await loadIeltsTasks(supabase, [sec.id]);
+  const { data: taskAtts } = tasks.length
+    ? await supabase
+        .from("ielts_attempts")
+        .select("id, student_id, task_id, feedback, teacher_pron, teacher_comment, created_at")
+        .in("task_id", tasks.map((t) => t.id))
+        .order("created_at", { ascending: true })
+    : { data: [] as any[] };
+  const taskRows: Record<string, TaskRow[]> = {};
+  for (const t of tasks) {
+    taskRows[t.id] = students.map((st) => {
+      const mine = ((taskAtts ?? []) as any[]).filter((a) => a.task_id === t.id && a.student_id === st.id);
+      const first = mine[0] ?? null;
+      const latest = mine[mine.length - 1] ?? null;
+      return {
+        studentId: st.id,
+        name: st.full_name,
+        status: taskStatus(t.due_at, first?.created_at ?? null),
+        attemptId: latest?.id ?? null,
+        attempts: mine.length,
+        reviewed: !!latest && (latest.teacher_pron != null || !!latest.teacher_comment),
+        band: latest?.feedback ? fmtBand(attemptBands(latest).overall) : null,
+      };
+    });
+  }
+
   const needsPron = rows.reduce((s, r) => s + r.needsPron, 0);
   const week = Date.now() - 7 * 24 * 3600 * 1000;
   const activeThisWeek = new Set(attempts.filter((a) => new Date(a.created_at).getTime() >= week).map((a) => a.student_id)).size;
@@ -69,7 +98,9 @@ export default async function IeltsClassView({
   return (
     <>
       <div className="card">
-        <Link className="btn ghost sm" href={own ? "/teach" : "/admin"}>← {own ? "My classes" : "Academy"}</Link>
+        <Link className="btn ghost sm" href={own ? "/teach" : isAdmin ? `/teach?teacher=${sec.teacher_id}` : "/admin"}>
+          ← {own ? "My classes" : isAdmin ? `${sec.teacher?.full_name ?? "Teacher"}'s classes` : "Academy"}
+        </Link>
         <div className="spread" style={{ marginTop: 12 }}>
           <h3 style={{ fontSize: 18 }}>{sec.courses?.title} · Section {sec.number}</h3>
           <span className="pill">{students.length} student{students.length === 1 ? "" : "s"}</span>
@@ -85,7 +116,7 @@ export default async function IeltsClassView({
             Open one to listen and add it.
           </div>
         )}
-        {own && (
+        {(own || isAdmin) && (
           <ClassLink
             sectionId={sec.id}
             code={sec.invite_code}
@@ -93,7 +124,7 @@ export default async function IeltsClassView({
             courseTitle={sec.courses?.title ?? "IELTS Speaking Practice"}
             sectionNumber={sec.number}
             term={sec.term}
-            teacherName={viewerName}
+            teacherName={sec.teacher?.full_name ?? viewerName}
           />
         )}
         {(own || isAdmin) && (
@@ -111,6 +142,21 @@ export default async function IeltsClassView({
         <div className="err" style={{ marginBottom: 12 }}>
           The IELTS Speaking Studio is not switched on in the database yet. Run IELTS-SPEAKING-2026-12.sql in Supabase.
         </div>
+      )}
+
+      <IeltsTasksPanel
+        sectionId={sec.id}
+        tasks={tasks}
+        rows={taskRows}
+        canEdit={own || isAdmin}
+        missing={tasksMissing}
+      />
+      {tasks.length > 0 && (
+        <p className="tiny" style={{ margin: "-4px 0 12px", textAlign: "right" }}>
+          <a className="btn sm act k-calendar" href={`/calendar?section=${sec.id}`} title="Opens in Apple Calendar, Google Calendar, Outlook or any calendar app">
+            ⬇ Add all task deadlines to calendar (.ics)
+          </a>
+        </p>
       )}
 
       <div className="card">

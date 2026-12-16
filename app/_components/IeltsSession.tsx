@@ -27,6 +27,8 @@ type Props = {
   cardId: string | null;
   /** the IELTS class the attempt is saved in; null for staff previewing */
   sectionId: string | null;
+  /** the teacher's task this practice is for, if any */
+  taskId?: string | null;
   studentId: string;
 };
 
@@ -57,7 +59,7 @@ function pickVoice(): SpeechSynthesisVoice | null {
 
 const isAnswer = (s: Step) => s.kind === "ask" || s.kind === "talk";
 
-export default function IeltsSession({ mode, seed, cardId, sectionId, studentId }: Props) {
+export default function IeltsSession({ mode, seed, cardId, sectionId, studentId, taskId = null }: Props) {
   const router = useRouter();
   const session = useMemo(() => buildSession(mode, { seed, cardId }), [mode, seed, cardId]);
   const steps = session.steps;
@@ -573,6 +575,7 @@ export default function IeltsSession({ mode, seed, cardId, sectionId, studentId 
       notes: notes.trim().slice(0, 2000) || null,
       duration_seconds: Math.min(3600, Math.round(clean.reduce((a, it) => a + it.seconds, 0))),
       file_path: filePath,
+      ...(taskId ? { task_id: taskId } : {}),
     });
 
     if (rowErr) {

@@ -139,7 +139,9 @@ export default async function Gradebook({ params }: { params: { id: string } }) 
   return (
     <>
       <div className="card">
-        <Link className="btn ghost sm" href={own ? "/teach" : "/admin"}>← {own ? "My classes" : "Academy"}</Link>
+        <Link className="btn ghost sm" href={own ? "/teach" : isAdmin ? `/teach?teacher=${sec.teacher_id}` : "/admin"}>
+          ← {own ? "My classes" : isAdmin ? `${sec.teacher?.full_name ?? "Teacher"}'s classes` : "Academy"}
+        </Link>
         <div className="spread" style={{ marginTop: 12 }}>
           <h3 style={{ fontSize: 18 }}>{sec.courses?.title} · Section {sec.number}</h3>
           <span className="pill">{students.length} student{students.length === 1 ? "" : "s"}</span>

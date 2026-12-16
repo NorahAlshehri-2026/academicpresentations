@@ -1419,3 +1419,20 @@ a.fb-row:hover { background: var(--tint); }
   .lrow.ielts-row .t { flex: 1 1 calc(100% - 44px); }
   .lrow.ielts-row .pill { margin-left: 36px; }
 }
+
+/* ---- IELTS mock tasks (teacher panel and student list) ---- */
+.itask-form { margin-top: 10px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, #65a30d 6%, var(--card)); border: 1px solid color-mix(in srgb, #65a30d 22%, var(--rule)); }
+.itask-form label.fld input, .itask-form label.fld select { display: block; width: 100%; margin-top: 5px; font-weight: 400; }
+.itask-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
+.itask { border: 1px solid var(--rule); border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+.itask > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; cursor: pointer; list-style: none; }
+.itask > summary::-webkit-details-marker { display: none; }
+.itask-rows { margin-top: 4px; }
+.itask-row { display: flex; align-items: center; gap: 10px; }
+.itask-row .t { flex: 1; }
+.itask-row.off { opacity: .8; cursor: default; }
+.itask-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.itask-student { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.itask-student:first-of-type { border-top: 0; }
+.itask-student .t { flex: 1; min-width: 180px; }
+.teacher-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

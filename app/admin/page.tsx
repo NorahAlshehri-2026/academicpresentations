@@ -19,7 +19,7 @@ export default async function AdminDashboard() {
     supabase.from("profiles").select("id, full_name, email, role, active, created_at"),
     supabase
       .from("sections")
-      .select("id, number, term, courses(title), teacher:profiles!sections_teacher_id_fkey(full_name), enrolments(student_id, status)")
+      .select("id, number, term, teacher_id, courses(title), teacher:profiles!sections_teacher_id_fkey(full_name), enrolments(student_id, status)")
       .order("created_at"),
     supabase
       .from("staff_invites")
@@ -48,6 +48,7 @@ export default async function AdminDashboard() {
         <div className="row" style={{ marginTop: 10 }}>
           <Link className="btn ghost sm" href="/courses">Student preview of the course</Link>
           <Link className="btn ghost sm" href="/admin/coursebook">Coursebook files</Link>
+          <Link className="btn ghost sm" href="/teach">Teachers&rsquo; classes</Link>
         </div>
         <p className="tiny muted" style={{ marginTop: 10 }}>
           Students join with a class link, which every teacher shares from <b>My classes</b>. Teachers and
@@ -76,7 +77,7 @@ export default async function AdminDashboard() {
                 {(sections as any[]).map((s) => (
                   <tr key={s.id}>
                     <td><Link href={`/teach/sections/${s.id}`}>{s.courses?.title} · {s.number}</Link></td>
-                    <td>{s.teacher?.full_name ?? "—"}</td>
+                    <td>{s.teacher_id ? <Link href={`/teach?teacher=${s.teacher_id}`}>{s.teacher?.full_name ?? "—"}</Link> : "—"}</td>
                     <td>{(s.enrolments ?? []).filter((e: any) => e.status === "active").length}</td>
                     <td>{s.term}</td>
                   </tr>
