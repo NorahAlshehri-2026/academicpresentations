@@ -122,7 +122,7 @@ export default function JoinSignup({ code, next = "/activities" }: { code: strin
           {offerSignIn && (
             <>
               {" "}
-              <Link href={`/login?next=/join/${code}`}>
+              <Link href={`/login?next=${encodeURIComponent(`/join/${code}`)}`}>
                 <b>Sign in instead</b>
               </Link>
             </>
@@ -135,7 +135,7 @@ export default function JoinSignup({ code, next = "/activities" }: { code: strin
       </button>
 
       <p className="tiny muted center" style={{ marginTop: 12 }}>
-        Already have an account? <Link href={`/login?next=/join/${code}`}>Sign in</Link>
+        Already have an account? <Link href={`/login?next=${encodeURIComponent(`/join/${code}`)}`}>Sign in</Link>
       </p>
     </form>
   );

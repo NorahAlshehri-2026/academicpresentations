@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentProfile, serverClient, homeFor } from "@/app/_lib/supabase";
 import ClassLink from "@/app/_components/ClassLink";
+import CombinedLink from "@/app/_components/CombinedLink";
 import { IELTS_SLUG } from "@/app/_lib/ielts";
 
 export default async function TeacherDashboard() {
@@ -15,6 +16,23 @@ export default async function TeacherDashboard() {
     .from("sections")
     .select("id, number, term, invite_code, invites_open, courses(id, title, slug)")
     .eq("teacher_id", profile.id);
+
+  // classes offered in the combined link: an admin can combine any classes,
+  // a teacher their own
+  const { data: linkable } =
+    profile.role === "admin"
+      ? await supabase.from("sections").select("number, term, invite_code, invites_open, courses(id, title)")
+      : { data: sections };
+  const linkOptions = ((linkable as any[]) ?? [])
+    .filter((s) => s.courses?.id && s.invite_code)
+    .map((s) => ({
+      code: s.invite_code as string,
+      courseId: s.courses.id as string,
+      courseTitle: s.courses.title as string,
+      number: s.number as string,
+      term: s.term as string,
+      open: Boolean(s.invites_open),
+    }));
 
   const { data: totals } = await supabase
     .from("section_totals")
@@ -45,6 +63,8 @@ export default async function TeacherDashboard() {
             : "No classes yet. Open one, then share its link with your students."}
         </p>
       </div>
+
+      <CombinedLink options={linkOptions} teacherName={profile.full_name} />
 
       {courses?.length ? (
         <div className="card">

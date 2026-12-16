@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { adminClient } from "@/app/_lib/supabase";
 import { termsRecord } from "@/app/_lib/terms";
+import { parseCodes } from "@/app/_lib/join-codes";
 
 /**
- * Creates a student account from a class link and enrols it in that section.
+ * Creates a student account from a class link and enrols it in that section,
+ * or in every section on the link when it carries several codes.
  *
  * This is the only way an account is created without an emailed invitation, so
  * the class code is the gate, and it is checked here on the server before
@@ -29,7 +31,7 @@ function allowedDomains(): string[] {
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
-  const code = String(body?.code ?? "").trim().toUpperCase();
+  const codes = parseCodes(body?.codes ?? body?.code);
   const fullName = String(body?.fullName ?? "").trim();
   const email = String(body?.email ?? "").trim().toLowerCase();
   const password = String(body?.password ?? "");
@@ -38,7 +40,7 @@ export async function POST(request: Request) {
   if (!agreed) {
     return NextResponse.json({ error: "Tick the box to accept the terms of use." }, { status: 400 });
   }
-  if (!code) {
+  if (!codes.length) {
     return NextResponse.json({ error: "That link is missing its class code." }, { status: 400 });
   }
   if (fullName.length < 2 || fullName.length > 120) {
@@ -81,12 +83,11 @@ export async function POST(request: Request) {
     );
   }
 
-  // the code decides the section, not the request
-  const { data: section, error: sectionError } = await admin
+  // the codes decide the sections, not the request
+  const { data: found, error: sectionError } = await admin
     .from("sections")
-    .select("id, number, term, invites_open, course_id, courses(title)")
-    .eq("invite_code", code)
-    .maybeSingle();
+    .select("id, number, term, invite_code, invites_open, course_id, courses(title)")
+    .in("invite_code", codes);
 
   if (sectionError) {
     console.error("join: section lookup", sectionError);
@@ -95,18 +96,21 @@ export async function POST(request: Request) {
       { status: 502 }
     );
   }
-  if (!section) {
+  const sections = (found ?? []) as any[];
+  if (!sections.length || sections.length < codes.length) {
     return NextResponse.json(
-      { error: "That link does not match any class. Ask your teacher for a current one." },
+      { error: "That link does not match a current class. Ask your teacher for a current one." },
       { status: 404 }
     );
   }
-  if (!section.invites_open) {
+  if (sections.some((s) => !s.invites_open)) {
     return NextResponse.json(
       { error: "This class is closed to new students. Ask your teacher to reopen it." },
       { status: 403 }
     );
   }
+  sections.sort((a, b) => codes.indexOf(a.invite_code) - codes.indexOf(b.invite_code));
+  const section = sections[0];
 
   // an existing account signs in instead; this route never touches one
   const { data: existing } = await admin
@@ -160,7 +164,7 @@ export async function POST(request: Request) {
 
   const { error: enrolError } = await admin
     .from("enrolments")
-    .insert({ section_id: section.id, student_id: userId, status: "active" });
+    .insert(sections.map((s) => ({ section_id: s.id, student_id: userId, status: "active" })));
 
   if (enrolError) {
     console.error("join: enrol", enrolError);
@@ -177,7 +181,8 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     courseId: section.course_id,
-    courseTitle: (section as any).courses?.title ?? null,
+    courseTitle: section.courses?.title ?? null,
     section: `${section.number} · ${section.term}`,
+    joined: sections.map((s) => ({ course: s.courses?.title ?? null, section: s.number })),
   });
 }
