@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { currentProfile, serverClient } from "@/app/_lib/supabase";
+import { currentProfile, serverClient, adminClient } from "@/app/_lib/supabase";
 import { loadCourse } from "@/app/_lib/course";
 import { firstName, mmss } from "@/app/_lib/format";
 import Icon from "@/app/_components/Icon";
@@ -207,7 +207,7 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
 
   const supabase = serverClient();
   const [{ data: subs }, { data: shared }, { data: enrolRow }, { course, lessons }, deadlines] = await Promise.all([
-    supabase.from("submissions").select("lesson_id").eq("student_id", profile.id),
+    supabase.from("submissions").select("id, lesson_id").eq("student_id", profile.id),
     supabase
       .from("submission_shares")
       .select("submission_id, submission:submissions!inner(feedback(author_id))")
@@ -301,8 +301,12 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
   const myEnrolment = (enrol as any);
   const mySectionId = myEnrolment?.section_id ?? null;
   if (mySectionId) {
+    // Students may only read their own rows, so the class board is built on the
+    // server with the service key. mySectionId comes from the student's own
+    // enrolment, and only names, XP, stars and badge counts reach the page.
+    const db = adminClient();
     // get all students in the same section
-    const { data: sectionStudents } = await supabase
+    const { data: sectionStudents } = await db
       .from("enrolments")
       .select("student_id, student:profiles!enrolments_student_id_fkey(id, full_name)")
       .eq("section_id", mySectionId)
@@ -312,19 +316,19 @@ export default async function Home({ searchParams }: { searchParams?: { preview?
     if (students.length > 1) {
       // fetch all submissions + marks for the section
       const studentIds = students.map((s: any) => s.student_id);
-      const { data: sectionSubs } = await supabase
+      const { data: sectionSubs } = await db
         .from("submissions")
         .select("id, student_id, lesson_id, attempt_no, created_at, feedback(source)")
         .in("student_id", studentIds);
       const allSectionSubs = (sectionSubs ?? []) as any[];
       const sectionSubIds = allSectionSubs.map((s: any) => s.id);
       const { data: sectionMarks } = sectionSubIds.length
-        ? await supabase.from("current_grades").select("submission_id, total").in("submission_id", sectionSubIds)
+        ? await db.from("current_grades").select("submission_id, total").in("submission_id", sectionSubIds)
         : { data: [] as any[] };
       const allSectionMarks = (sectionMarks ?? []) as any[];
 
       // compute XP for each student
-      const { data: peerFeedbacks } = await supabase
+      const { data: peerFeedbacks } = await db
         .from("feedback")
         .select("author_id")
         .eq("source", "peer")
